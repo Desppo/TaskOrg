@@ -1,6 +1,10 @@
-# Mobile releases
+# Releases
 
-Generated APK, AAB, IPA and iOS simulator files are excluded from version control.
+Generated APK, AAB, IPA, iOS simulator and desktop installer files are excluded from version control.
+
+## Desktop
+
+`npm run build:desktop` writes `TaskOrg-<version>-windows-setup.exe` here and prints its SHA-256. The installer is unsigned, so Windows SmartScreen asks for confirmation on first run. Installing a new version over an existing one keeps the data in `%APPDATA%\TaskOrg`. See the [desktop guide](../docs/ESCRITORIO.md) (Spanish).
 
 ## Version 0.5.0
 

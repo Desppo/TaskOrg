@@ -21,6 +21,9 @@
     "build": "expo export --platform all --output-dir dist",
     "build:android": "expo export --platform android --output-dir dist/android",
     "build:ios": "expo export --platform ios --output-dir dist/ios",
+    "build:web": "expo export --platform web --output-dir dist/web",
+    "desktop": "node scripts/desktop.js",
+    "build:desktop": "node scripts/build-desktop.js",
     "build:ios:simulator": "npx eas-cli@21.4.0 build --platform ios --profile simulator",
     "build:ios:preview": "npx eas-cli@21.4.0 build --platform ios --profile preview",
     "build:ipa": "npx eas-cli@21.4.0 build --platform ios --profile production",
@@ -34,6 +37,7 @@
     "ios": "expo run:ios"
   },
   "dependencies": {
+    "@expo/metro-runtime": "~6.1.2",
     "@expo/vector-icons": "15.0.3",
     "expo": "~54.0.37",
     "expo-constants": "~18.0.14",
@@ -55,11 +59,14 @@
     "react-dom": "19.1.0",
     "react-native": "0.81.5",
     "react-native-safe-area-context": "~5.6.0",
-    "react-native-screens": "~4.16.0"
+    "react-native-screens": "~4.16.0",
+    "react-native-web": "^0.21.0"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
     "babel-preset-expo": "~54.0.12",
+    "electron": "45.4.1",
+    "electron-builder": "26.18.0",
     "typescript": "^5.9.3"
   },
   "overrides": {

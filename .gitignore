@@ -15,6 +15,10 @@ releases/*.aab
 releases/*.ipa
 releases/*.app
 releases/*.tar.gz
+releases/*.exe
+releases/*.dmg
+releases/*.AppImage
+releases/*.blockmap
 
 # Local environment and data
 .env

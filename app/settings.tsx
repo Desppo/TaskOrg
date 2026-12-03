@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import * as DocumentPicker from 'expo-document-picker';
-import { File, Paths } from 'expo-file-system';
 import { useRouter } from 'expo-router';
-import * as Sharing from 'expo-sharing';
 import { useSQLiteContext } from 'expo-sqlite';
 import { BackButton, Card, Screen, ScreenHeader, SectionHeader } from '@/components/ui';
 import { createBackup, getDataStats, inspectBackup, resetAllData, restoreBackup, type DataStats } from '@/data/data-management';
+import { pickBackupFile, saveBackupFile } from '@/platform/backup-file';
 import { useDataVersion } from '@/providers/data-version-provider';
 import { useLanguage } from '@/providers/language-provider';
 import { type ThemePreference, useAppTheme, useThemePreference } from '@/theme/theme';
@@ -41,11 +39,8 @@ export default function SettingsScreen() {
     try {
       const content = await createBackup(db, { language, theme: preference });
       const date = new Date().toISOString().replace(/[:.]/g, '-');
-      const file = new File(Paths.cache, `taskorg-backup-${date}.json`);
-      file.create({ overwrite: true });
-      file.write(content);
-      if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing unavailable');
-      await Sharing.shareAsync(file.uri, { dialogTitle: t('exportBackup'), mimeType: 'application/json', UTI: 'public.json' });
+      const { location } = await saveBackupFile(`taskorg-backup-${date}.json`, content, t('exportBackup'));
+      if (location) Alert.alert(t('exportBackup'), `${t('exportSaved')}\n${location}`);
     } catch {
       Alert.alert(t('exportBackup'), t('backupError'));
     } finally {
@@ -57,15 +52,13 @@ export default function SettingsScreen() {
     if (busyRef.current) return;
     setBusy('import');
     try {
-      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: 'application/json' });
-      if (result.canceled) { setBusy(null); return; }
-      const asset = result.assets[0];
-      if (!asset) throw new Error('Missing backup file');
-      const content = await new File(asset.uri).text();
+      const picked = await pickBackupFile(t('importBackup'));
+      if (!picked) { setBusy(null); return; }
+      const { content } = picked;
       const summary = inspectBackup(content);
       const exportedAt = new Date(summary.exportedAt);
       const details = [
-        asset.name,
+        picked.name,
         ...(Number.isNaN(exportedAt.getTime()) ? [] : [exportedAt.toLocaleString(locale)]),
         `${summary.projects} ${t('dataProjects')} · ${summary.tasks} ${t('dataTasks')}`,
         `${summary.inbox} ${t('dataInbox')} · ${summary.reviews} ${t('dataReviews')}`,
@@ -163,7 +156,7 @@ export default function SettingsScreen() {
 
         <Card style={styles.privacyCard}>
           <Ionicons color={theme.accentSoft} name="information-circle-outline" size={22} />
-          <Text style={[styles.privacyText, { color: theme.textSecondary }]}>{t('backupSaveHint')}</Text>
+          <Text style={[styles.privacyText, { color: theme.textSecondary }]}>{t(Platform.OS === 'web' ? 'backupSaveHintDesktop' : 'backupSaveHint')}</Text>
         </Card>
         <Text style={[styles.transferHint, { color: theme.textMuted }]}>{t('transferHint')}</Text>
         <Card style={styles.statsCard}>

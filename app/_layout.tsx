@@ -1,9 +1,10 @@
 import { Component, Suspense, type ErrorInfo, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { DATABASE_NAME, migrateDatabase } from '@/data/database';
+import '@/platform/alert-support';
 import { DataVersionProvider } from '@/providers/data-version-provider';
 import { LanguageProvider } from '@/providers/language-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
@@ -11,10 +12,16 @@ import { useAppTheme } from '@/theme/theme';
 
 function AppNavigation() {
   const theme = useAppTheme();
+  const stack = <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }} />;
   return (
     <>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }} />
+      {Platform.OS === 'web' ? (
+        // Desktop windows are much wider than a phone; keep the mobile layout in a centered column.
+        <View style={[styles.desktopFrame, { backgroundColor: theme.background }]}>
+          <View style={styles.desktopColumn}>{stack}</View>
+        </View>
+      ) : stack}
     </>
   );
 }
@@ -76,7 +83,9 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  desktopFrame: { flex: 1, alignItems: 'center' },
+  desktopColumn: { flex: 1, width: '100%', maxWidth: 900 },
+  loading:{ flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingText: { fontSize: 15, marginTop: 14 },
   errorScreen: {
     flex: 1,
