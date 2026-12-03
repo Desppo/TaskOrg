@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { AppInput, IconButton, Screen } from '@/components/ui';
-import { recurrenceRepository, taskRepository } from '@/data/repositories';
-import type { OccurrenceWithTask, TaskItem } from '@/data/types';
+import { recurrenceRepository, subtaskRepository, tagRepository, taskRepository } from '@/data/repositories';
+import type { OccurrenceWithTask, Priority, SubtaskProgress, Tag, TaskItem } from '@/data/types';
 import { useDataVersion } from '@/providers/data-version-provider';
 import { useLanguage } from '@/providers/language-provider';
 import { useAppTheme } from '@/theme/theme';
@@ -85,6 +85,9 @@ function TaskRow({
   locale,
   isRecurring,
   isDone,
+  subtaskProgress,
+  tags,
+  estimatedMinutes,
   onToggle,
   onPress,
 }: {
@@ -97,6 +100,9 @@ function TaskRow({
   locale: string;
   isRecurring: boolean;
   isDone: boolean;
+  subtaskProgress?: SubtaskProgress;
+  tags?: Tag[];
+  estimatedMinutes?: number | null;
   onToggle: () => void;
   onPress: () => void;
 }) {
@@ -120,15 +126,38 @@ function TaskRow({
           <PriorityDot priority={priority} />
           {isRecurring ? <RecurrenceBadge /> : null}
         </View>
-        {overdue && dueDate ? (
-          <View style={styles.taskMeta}>
-            <Ionicons color={theme.danger} name="alert-circle-outline" size={12} />
-            <Text style={[styles.taskMetaText, { color: theme.danger }]}>{t('overdue')} · {dateLabel}</Text>
-          </View>
-        ) : dateLabel ? (
-          <View style={styles.taskMeta}>
-            <Ionicons color={theme.textMuted} name="calendar-outline" size={12} />
-            <Text style={[styles.taskMetaText, { color: theme.textMuted }]}>{dateLabel}</Text>
+        {(overdue && dueDate) || dateLabel || (subtaskProgress && subtaskProgress.total > 0) || estimatedMinutes || (tags && tags.length > 0) ? (
+          <View style={styles.metaRow}>
+            {overdue && dueDate ? (
+              <View style={styles.taskMeta}>
+                <Ionicons color={theme.danger} name="alert-circle-outline" size={12} />
+                <Text style={[styles.taskMetaText, { color: theme.danger }]}>{t('overdue')} · {dateLabel}</Text>
+              </View>
+            ) : dateLabel ? (
+              <View style={styles.taskMeta}>
+                <Ionicons color={theme.textMuted} name="calendar-outline" size={12} />
+                <Text style={[styles.taskMetaText, { color: theme.textMuted }]}>{dateLabel}</Text>
+              </View>
+            ) : null}
+            {subtaskProgress && subtaskProgress.total > 0 ? (
+              <View style={styles.taskMeta}>
+                <Ionicons color={subtaskProgress.completed === subtaskProgress.total ? theme.success : theme.textMuted} name="list-outline" size={12} />
+                <Text style={[styles.taskMetaText, { color: subtaskProgress.completed === subtaskProgress.total ? theme.success : theme.textMuted }]}>
+                  {subtaskProgress.completed}/{subtaskProgress.total}
+                </Text>
+              </View>
+            ) : null}
+            {estimatedMinutes ? (
+              <View style={styles.taskMeta}>
+                <Ionicons color={theme.textMuted} name="time-outline" size={12} />
+                <Text style={[styles.taskMetaText, { color: theme.textMuted }]}>{estimatedMinutes} {t('minutesShort')}</Text>
+              </View>
+            ) : null}
+            {tags?.slice(0, 2).map((tag) => (
+              <View key={tag.id} style={[styles.tagPill, { backgroundColor: `${tag.color}22` }]}>
+                <Text style={[styles.tagPillText, { color: tag.color }]}>#{tag.name}</Text>
+              </View>
+            ))}
           </View>
         ) : null}
         {notes ? <Text numberOfLines={1} style={[styles.taskNotes, { color: theme.textMuted }]}>{notes}</Text> : null}
@@ -233,6 +262,11 @@ export default function TodayScreen() {
   const [completed, setCompleted] = useState<TaskItem[]>([]);
   const [todayOccurrences, setTodayOccurrences] = useState<OccurrenceWithTask[]>([]);
   const [upcomingOccurrences, setUpcomingOccurrences] = useState<OccurrenceWithTask[]>([]);
+  const [subtaskCounts, setSubtaskCounts] = useState<Record<string, SubtaskProgress>>({});
+  const [tagsByTask, setTagsByTask] = useState<Record<string, Tag[]>>({});
+  const [allTags, setAllTags] = useState<Tag[]>([]);
+  const [priorityFilter, setPriorityFilter] = useState<Priority | null>(null);
+  const [tagFilterId, setTagFilterId] = useState<string | null>(null);
   const [taskTitle, setTaskTitle] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -250,8 +284,21 @@ export default function TodayScreen() {
         taskRepository.listCompleted(db, date),
         recurrenceRepository.listTodayOccurrences(db, date),
         recurrenceRepository.listNextOccurrences(db, date),
+        tagRepository.list(db),
       ]))
-      .then(([next, nextUp, nextUn, nextDone, nextTodayOcc, nextNextOcc]) => {
+      .then(async ([next, nextUp, nextUn, nextDone, nextTodayOcc, nextNextOcc, nextAllTags]) => {
+        const allIds = Array.from(new Set([
+          ...next.map((item) => item.id),
+          ...nextUp.map((item) => item.id),
+          ...nextUn.map((item) => item.id),
+          ...nextDone.map((item) => item.id),
+          ...nextTodayOcc.map((item) => item.taskId),
+          ...nextNextOcc.map((item) => item.taskId),
+        ]));
+        const [nextSubCounts, nextTagsByTask] = await Promise.all([
+          subtaskRepository.countByTaskIds(db, allIds),
+          tagRepository.listByTaskIds(db, allIds),
+        ]);
         if (active) {
           setTodayTasks(next);
           setUpcomingTasks(nextUp);
@@ -259,6 +306,9 @@ export default function TodayScreen() {
           setCompleted(nextDone);
           setTodayOccurrences(nextTodayOcc);
           setUpcomingOccurrences(nextNextOcc);
+          setAllTags(nextAllTags);
+          setSubtaskCounts(nextSubCounts);
+          setTagsByTask(nextTagsByTask);
         }
       })
       .finally(() => { if (active) setLoading(false); });
@@ -291,16 +341,28 @@ export default function TodayScreen() {
     refresh();
   }
 
+  function matchesFilters(taskId: string, priorityValue: number): boolean {
+    if (priorityFilter !== null && priorityValue !== priorityFilter) return false;
+    if (tagFilterId !== null && !(tagsByTask[taskId] ?? []).some((tag) => tag.id === tagFilterId)) return false;
+    return true;
+  }
+
   // Build unified today section (regular tasks + recurring occurrences for today)
-  const overdueTasks = todayTasks.filter(t => t.dueDate && t.dueDate < date);
-  const exactTodayTasks = todayTasks.filter(t => t.dueDate === date);
+  const filteredTodayTasks = todayTasks.filter((item) => matchesFilters(item.id, item.priority));
+  const filteredTodayOcc = todayOccurrences.filter((item) => matchesFilters(item.taskId, item.priority));
+  const filteredUpcomingTasks = upcomingTasks.filter((item) => matchesFilters(item.id, item.priority));
+  const filteredUpcomingOcc = upcomingOccurrences.filter((item) => matchesFilters(item.taskId, item.priority));
+  const filteredUnscheduled = unscheduled.filter((item) => matchesFilters(item.id, item.priority));
+
+  const overdueTasks = filteredTodayTasks.filter(t => t.dueDate && t.dueDate < date);
+  const exactTodayTasks = filteredTodayTasks.filter(t => t.dueDate === date);
   const allTodayItems: ListItem[] = [
     ...overdueTasks.map<ListItem>(t => ({ kind: 'task', data: t, overdue: true })),
-    ...todayOccurrences
+    ...filteredTodayOcc
       .filter(o => o.occurrenceDate < date)
       .map<ListItem>(o => ({ kind: 'occurrence', data: o, overdue: true })),
     ...exactTodayTasks.map<ListItem>(t => ({ kind: 'task', data: t, overdue: false })),
-    ...todayOccurrences
+    ...filteredTodayOcc
       .filter(o => o.occurrenceDate === date)
       .map<ListItem>(o => ({ kind: 'occurrence', data: o, overdue: false })),
   ];
@@ -308,28 +370,29 @@ export default function TodayScreen() {
   // Group upcoming by date (regular + recurring)
   const upcomingByDate = useMemo(() => {
     const map = new Map<string, ListItem[]>();
-    for (const task of upcomingTasks) {
+    for (const task of filteredUpcomingTasks) {
       const key = task.dueDate ?? '';
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push({ kind: 'task', data: task, overdue: false });
     }
-    for (const occ of upcomingOccurrences) {
+    for (const occ of filteredUpcomingOcc) {
       const key = occ.occurrenceDate;
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push({ kind: 'occurrence', data: occ, overdue: false });
     }
     // Sort map by date key
     return new Map([...map.entries()].sort(([a], [b]) => a.localeCompare(b)));
-  }, [upcomingTasks, upcomingOccurrences]);
+  }, [filteredUpcomingTasks, filteredUpcomingOcc]);
 
-  const totalTasks = allTodayItems.length + (upcomingTasks.length + upcomingOccurrences.length) + unscheduled.length;
+  const totalTasks = allTodayItems.length + (filteredUpcomingTasks.length + filteredUpcomingOcc.length) + filteredUnscheduled.length;
 
-  function renderListItem(item: ListItem, idx: number) {
+  function renderListItem(item: ListItem) {
     if (item.kind === 'task') {
       return (
         <TaskRow
           key={`task-${item.data.id}`}
           dueDate={item.data.dueDate}
+          estimatedMinutes={item.data.estimatedMinutes}
           isDone={item.data.status === 'DONE'}
           isRecurring={false}
           locale={locale}
@@ -338,6 +401,8 @@ export default function TodayScreen() {
           onToggle={() => void toggleTask(item.data)}
           overdue={item.overdue}
           priority={item.data.priority}
+          subtaskProgress={subtaskCounts[item.data.id]}
+          tags={tagsByTask[item.data.id]}
           title={item.data.title}
           today={date}
         />
@@ -355,6 +420,8 @@ export default function TodayScreen() {
         onToggle={() => void toggleOccurrence(item.data)}
         overdue={item.overdue}
         priority={item.data.priority}
+        subtaskProgress={subtaskCounts[item.data.taskId]}
+        tags={tagsByTask[item.data.taskId]}
         title={item.data.title}
         today={date}
       />
@@ -377,11 +444,59 @@ export default function TodayScreen() {
                   : `${totalTasks} pending task${totalTasks === 1 ? '' : 's'}`}
             </Text>
           </View>
-          <IconButton icon="settings-outline" label={t('settingsTitle')} onPress={() => router.push('/settings')} />
+          <View style={styles.headerActions}>
+            <IconButton icon="search-outline" label={t('searchTitle')} onPress={() => router.push('/search')} />
+            <IconButton icon="settings-outline" label={t('settingsTitle')} onPress={() => router.push('/settings')} />
+          </View>
         </View>
 
         {/* ── Quick add ──────────────────────────────────────── */}
         <QuickAddBar disabled={saving} onChangeText={setTaskTitle} onSubmit={() => void addTask()} placeholder={t('tasksQuickAdd')} value={taskTitle} />
+
+        {/* ── Quick filters ─────────────────────────────────── */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          <Pressable
+            onPress={() => { setPriorityFilter(null); setTagFilterId(null); }}
+            style={[
+              styles.filterChip,
+              {
+                backgroundColor: priorityFilter === null && tagFilterId === null ? theme.accentSurfaceStrong : theme.surface,
+                borderColor: priorityFilter === null && tagFilterId === null ? theme.accent : theme.border,
+              },
+            ]}
+          >
+            <Text style={[styles.filterChipText, { color: priorityFilter === null && tagFilterId === null ? theme.accentSoft : theme.textSecondary }]}>
+              {t('filterAll')}
+            </Text>
+          </Pressable>
+          {([3, 2, 1] as const).map((p) => {
+            const active = priorityFilter === p;
+            const color = p === 3 ? theme.priorityHigh : p === 2 ? theme.priorityMedium : theme.priorityLow;
+            return (
+              <Pressable
+                key={p}
+                onPress={() => setPriorityFilter(active ? null : p)}
+                style={[styles.filterChip, { backgroundColor: active ? `${color}24` : theme.surface, borderColor: active ? color : theme.border }]}
+              >
+                <Text style={[styles.filterChipText, { color: active ? color : theme.textSecondary }]}>
+                  {p === 3 ? t('priorityHigh') : p === 2 ? t('priorityMedium') : t('priorityLow')}
+                </Text>
+              </Pressable>
+            );
+          })}
+          {allTags.map((tag) => {
+            const active = tagFilterId === tag.id;
+            return (
+              <Pressable
+                key={tag.id}
+                onPress={() => setTagFilterId(active ? null : tag.id)}
+                style={[styles.filterChip, { backgroundColor: active ? `${tag.color}24` : theme.surface, borderColor: active ? tag.color : theme.border }]}
+              >
+                <Text style={[styles.filterChipText, { color: active ? tag.color : theme.textSecondary }]}>#{tag.name}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
         {/* ── Task list ──────────────────────────────────────── */}
         {loading ? (
@@ -396,7 +511,7 @@ export default function TodayScreen() {
               <SectionLabel accent count={allTodayItems.length} subtitle={t('tasksTodaySectionHint')} title={t('tasksTodaySection')} />
               {allTodayItems.length === 0
                 ? <EmptyRow text={t('tasksTodayEmpty')} />
-                : allTodayItems.map((item, idx) => renderListItem(item, idx))}
+                : allTodayItems.map((item) => renderListItem(item))}
             </View>
 
             <Divider />
@@ -404,7 +519,7 @@ export default function TodayScreen() {
             {/* Section: Próximamente */}
             <View style={styles.section}>
               <SectionLabel
-                count={upcomingTasks.length + upcomingOccurrences.length}
+                count={filteredUpcomingTasks.length + filteredUpcomingOcc.length}
                 subtitle={t('tasksUpcomingSectionHint')}
                 title={t('tasksUpcomingSection')}
               />
@@ -413,7 +528,7 @@ export default function TodayScreen() {
                 : Array.from(upcomingByDate.entries()).map(([dateKey, items]) => (
                   <View key={dateKey}>
                     <DateGroupLabel dateKey={dateKey} locale={locale} />
-                    {items.map((item, idx) => renderListItem(item, idx))}
+                    {items.map((item) => renderListItem(item))}
                   </View>
                 ))}
             </View>
@@ -422,13 +537,14 @@ export default function TodayScreen() {
 
             {/* Section: Sin fecha */}
             <View style={styles.section}>
-              <SectionLabel count={unscheduled.length} subtitle={t('unscheduledSectionHint')} title={t('unscheduledSection')} />
-              {unscheduled.length === 0
+              <SectionLabel count={filteredUnscheduled.length} subtitle={t('unscheduledSectionHint')} title={t('unscheduledSection')} />
+              {filteredUnscheduled.length === 0
                 ? <EmptyRow text={t('unscheduledEmpty')} />
-                : unscheduled.map((task) => (
+                : filteredUnscheduled.map((task) => (
                   <TaskRow
                     key={`task-${task.id}`}
                     dueDate={task.dueDate}
+                    estimatedMinutes={task.estimatedMinutes}
                     isDone={task.status === 'DONE'}
                     isRecurring={false}
                     locale={locale}
@@ -437,6 +553,8 @@ export default function TodayScreen() {
                     onToggle={() => void toggleTask(task)}
                     overdue={false}
                     priority={task.priority}
+                    subtaskProgress={subtaskCounts[task.id]}
+                    tags={tagsByTask[task.id]}
                     title={task.title}
                     today={date}
                   />
@@ -485,7 +603,14 @@ export default function TodayScreen() {
 const styles = StyleSheet.create({
   scroll: { paddingTop: 12, gap: 16 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  headerActions: { flexDirection: 'row', gap: 8 },
   headerText: { flex: 1 },
+  filterRow: { gap: 8, paddingVertical: 2 },
+  filterChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6 },
+  filterChipText: { fontSize: 12, fontWeight: '700' },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 2 },
+  tagPill: { borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
+  tagPillText: { fontSize: 10, fontWeight: '800' },
   eyebrow: { fontSize: 10, fontWeight: '900', letterSpacing: 1.8, marginBottom: 6 },
   title: { fontSize: 30, fontWeight: '900', letterSpacing: -0.9, lineHeight: 35 },
   subtitle: { fontSize: 13, marginTop: 5, lineHeight: 18 },

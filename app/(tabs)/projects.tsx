@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
-  Animated,
   Modal,
   Pressable,
   ScrollView,
@@ -24,6 +23,7 @@ import {
   ScreenHeader,
   SectionHeader,
 } from "@/components/ui";
+import { PROJECT_COLORS, type ProjectIconName } from "@/constants/palettes";
 import { ProgressBar } from "@/components/projects/progress-bar";
 import { projectRepository } from "@/data/repositories";
 import type { ProjectSummary } from "@/data/types";
@@ -31,22 +31,7 @@ import { useDataVersion } from "@/providers/data-version-provider";
 import { useLanguage } from "@/providers/language-provider";
 import { useAppTheme } from "@/theme/theme";
 
-// ─── Color/Icon palettes ──────────────────────────────────────────────────────
-const PROJECT_COLORS = [
-  "#6366F1", "#8B5CF6", "#EC4899", "#EF4444",
-  "#F97316", "#D97706", "#22C55E", "#14B8A6",
-  "#06B6D4", "#3B82F6", "#64748B", "#E879F9",
-] as const;
-
-const PROJECT_ICONS = [
-  "folder", "rocket", "code-slash", "heart",
-  "star", "briefcase", "school", "fitness",
-  "home", "planet", "leaf", "musical-notes",
-  "camera", "car", "build", "cube",
-  "diamond", "flash", "flag", "gift",
-] as const;
-
-type ProjectIcon = typeof PROJECT_ICONS[number];
+type ProjectIcon = ProjectIconName;
 
 // ─── Action menu ─────────────────────────────────────────────────────────────
 function ActionMenu({
@@ -118,7 +103,7 @@ function CreateForm({
     <Card style={styles.createCard} tone="accent">
       <View style={styles.cardHeading}>
         <View style={[styles.createIcon, { backgroundColor: `${selectedColor}25` }]}>
-          <Ionicons color={selectedColor} name={selectedIcon as any} size={21} />
+          <Ionicons color={selectedColor} name={selectedIcon as keyof typeof Ionicons.glyphMap} size={21} />
         </View>
         <Text style={[styles.cardTitle, { color: theme.text }]}>{t("newProject")}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={t('projectColor')} accessibilityState={{ expanded: showPicker }} onPress={() => setShowPicker(!showPicker)} style={styles.paletteToggle}>
@@ -168,7 +153,7 @@ function ProjectCard({
       {({ pressed }) => (
         <Card style={[styles.projectCard, { opacity: pressed ? 0.78 : 1 }]}>
           <View style={[styles.projectIconWrap, { backgroundColor: `${project.color}20` }]}>
-            <Ionicons color={project.color} name={project.icon as any} size={23} />
+            <Ionicons color={project.color} name={project.icon as keyof typeof Ionicons.glyphMap} size={23} />
           </View>
           <View style={styles.flex}>
             <View style={styles.projectTitleRow}>
@@ -216,7 +201,7 @@ function ProjectGridCard({
         <Card style={[styles.gridCard, { opacity: pressed ? 0.78 : 1 }]}>
           <View style={styles.gridCardHeader}>
             <View style={[styles.gridIconWrap, { backgroundColor: `${project.color}20` }]}>
-              <Ionicons color={project.color} name={project.icon as any} size={22} />
+              <Ionicons color={project.color} name={project.icon as keyof typeof Ionicons.glyphMap} size={22} />
             </View>
             <Pressable hitSlop={8} onPress={onMenuPress}>
               <Ionicons color={theme.textMuted} name="ellipsis-horizontal" size={16} />
@@ -251,7 +236,7 @@ function ArchivedRow({
   return (
     <Card style={styles.archivedCard}>
       <View style={[styles.projectIconWrap, { backgroundColor: `${project.color}20` }]}>
-        <Ionicons color={project.color} name={project.icon as any} size={21} />
+        <Ionicons color={project.color} name={project.icon as keyof typeof Ionicons.glyphMap} size={21} />
       </View>
       <View style={styles.flex}>
         <Text numberOfLines={1} style={[styles.projectName, { color: theme.textSecondary }]}>
@@ -337,6 +322,7 @@ export default function ProjectsScreen() {
         <View style={styles.flex}>
           <ScreenHeader subtitle={t("projectsSubtitle")} title={t("projectsTitle")} />
         </View>
+        <IconButton icon="sparkles-outline" label={t('aiPlannerTitle')} onPress={() => router.push('/ai-planner')} />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={viewGrid ? t('viewList') : t('viewGrid')}

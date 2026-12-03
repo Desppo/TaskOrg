@@ -10,7 +10,10 @@ const TABLES = {
   projects: ['id', 'area_id', 'name', 'description', 'color', 'position', 'pinned', 'archived_at', 'icon', 'created_at', 'updated_at', 'deleted_at'],
   project_columns: ['id', 'project_id', 'name', 'position', 'created_at', 'updated_at', 'deleted_at'],
   project_milestones: ['id', 'project_id', 'title', 'target_date', 'completed', 'created_at', 'updated_at'],
-  tasks: ['id', 'area_id', 'project_id', 'column_id', 'milestone_id', 'title', 'notes', 'due_date', 'priority', 'status', 'completed_on', 'position', 'created_at', 'updated_at', 'deleted_at'],
+  tasks: ['id', 'area_id', 'project_id', 'column_id', 'milestone_id', 'title', 'notes', 'due_date', 'priority', 'status', 'completed_on', 'position', 'estimated_minutes', 'focused_minutes', 'created_at', 'updated_at', 'deleted_at'],
+  task_subtasks: ['id', 'task_id', 'title', 'completed', 'position', 'created_at', 'updated_at'],
+  tags: ['id', 'name', 'color', 'created_at', 'updated_at'],
+  task_tags: ['task_id', 'tag_id'],
   task_recurrence_rules: ['id', 'task_id', 'frequency', 'interval_value', 'days_of_week', 'start_date', 'end_date', 'end_type', 'end_value', 'created_at', 'updated_at'],
   task_occurrences: ['id', 'task_id', 'occurrence_date', 'completed_on', 'skipped', 'created_at', 'updated_at'],
   events: ['id', 'area_id', 'title', 'description', 'start_at', 'end_at', 'all_day', 'color', 'created_at', 'updated_at', 'deleted_at'],
@@ -98,8 +101,11 @@ function parseBackup(content: string): BackupFile {
   for (const table of INSERT_ORDER) {
     const rows = candidate.tables[table];
     if (!Array.isArray(rows)) {
-      // New table not present in older backups — use empty array
-      if (table === 'project_milestones') { tables[table] = []; continue; }
+      // New tables not present in older backups — use empty array
+      if (table === 'project_milestones' || table === 'task_subtasks' || table === 'tags' || table === 'task_tags') {
+        tables[table] = [];
+        continue;
+      }
       throw new Error(`Missing table: ${table}`);
     }
     tables[table] = rows.map((input) => {
@@ -121,7 +127,14 @@ function parseBackup(content: string): BackupFile {
             continue;
           }
           // Legacy backup missing new optional columns — provide safe defaults
-          const DEFAULTS: Record<string, BackupValue> = { pinned: 0, icon: 'folder', archived_at: null, milestone_id: null };
+          const DEFAULTS: Record<string, BackupValue> = {
+            pinned: 0,
+            icon: 'folder',
+            archived_at: null,
+            milestone_id: null,
+            estimated_minutes: null,
+            focused_minutes: 0,
+          };
           normalized[column] = (column in DEFAULTS ? DEFAULTS[column] : null) ?? null;
           continue;
         }

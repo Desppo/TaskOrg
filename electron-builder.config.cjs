@@ -9,7 +9,7 @@ module.exports = {
   productName: 'TaskOrg',
   directories: { app: 'desktop', output: 'dist/desktop' },
   extraMetadata: { version },
-  files: ['main.cjs', 'preload.cjs', 'database.cjs', 'package.json'],
+  files: ['main.cjs', 'preload.cjs', 'database.cjs', 'secrets.cjs', 'package.json'],
   extraResources: [{ from: 'dist/web', to: 'renderer' }],
   // The desktop app has no npm dependencies (SQLite is node:sqlite). Returning false
   // stops electron-builder from falling back to the root node_modules, which would

@@ -1,4 +1,4 @@
-name: Mobile CI
+name: TaskOrg CI
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mobile-ci-${{ github.ref }}
+  group: taskorg-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -34,13 +34,13 @@ jobs:
       - name: Check TypeScript
         run: npm run type-check
 
-      - name: Check database migrations and backup transfer
+      - name: Check database migrations, desktop host and backup transfer
         run: npm test
 
       - name: Validate Expo project
         run: npx expo-doctor
 
-      - name: Export iOS and Android bundles
+      - name: Export iOS, Android and web bundles
         run: npm run build
 
       - name: Audit production dependencies

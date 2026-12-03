@@ -76,7 +76,12 @@ export default function HomeScreen() {
   return (
     <Screen>
       <ScreenHeader
-        action={<IconButton icon="settings-outline" label={t('settingsTitle')} onPress={() => router.push('/settings')} />}
+        action={(
+          <View style={styles.headerActions}>
+            <IconButton icon="search-outline" label={t('searchTitle')} onPress={() => router.push('/search')} />
+            <IconButton icon="settings-outline" label={t('settingsTitle')} onPress={() => router.push('/settings')} />
+          </View>
+        )}
         subtitle={dateLabel}
         title={t('homeTitle')}
       />
@@ -128,6 +133,22 @@ export default function HomeScreen() {
         <NavigationTile count={summary.activeProjectCount} icon="grid" label={t('tabProjects')} onPress={() => router.push('/projects')} tone="success" />
       </View>
 
+      <View style={styles.grid}>
+        <NavigationTile icon="timer-outline" label={t('focusTitle')} onPress={() => router.push('/focus')} tone="accent" />
+        <NavigationTile icon="bar-chart-outline" label={t('statsTitle')} onPress={() => router.push('/stats')} tone="info" />
+      </View>
+
+      <Pressable accessibilityRole="button" onPress={() => router.push('/ai-planner')}>
+        <Card style={styles.linkCard} tone="accent">
+          <View style={[styles.linkIcon, { backgroundColor: theme.accentSurfaceStrong }]}><Ionicons color={theme.accentSoft} name="sparkles" size={21} /></View>
+          <View style={styles.flex}>
+            <Text style={[styles.linkTitle, { color: theme.text }]}>{t('aiPlannerTitle')}</Text>
+            <Text style={[styles.linkHint, { color: theme.textMuted }]}>{t('aiPlannerSubtitle')}</Text>
+          </View>
+          <Ionicons color={theme.textMuted} name="chevron-forward" size={18} />
+        </Card>
+      </Pressable>
+
       <Pressable accessibilityRole="button" onPress={() => router.push('/review')}>
         <Card style={styles.linkCard}>
           <View style={[styles.linkIcon, { backgroundColor: theme.successSurface }]}><Ionicons color={theme.success} name="journal-outline" size={21} /></View>
@@ -178,6 +199,7 @@ function NavigationTile({ count, icon, label, onPress, tone }: { count?: number;
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  headerActions: { flexDirection: 'row', gap: 8 },
   nextCard: { borderRadius: 24, flexDirection: 'row', alignItems: 'center', minHeight: 130, overflow: 'hidden', padding: 18 },
   glowLarge: { position: 'absolute', width: 170, height: 170, borderRadius: 85, backgroundColor: 'rgba(255,255,255,0.09)', right: -50, top: -68 },
   glowSmall: { position: 'absolute', width: 82, height: 82, borderRadius: 41, backgroundColor: 'rgba(255,255,255,0.08)', right: 34, bottom: -35 },

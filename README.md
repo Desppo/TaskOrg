@@ -2,137 +2,229 @@
   <img src="assets/icon.png" width="128" alt="TaskOrg app icon" />
 </p>
 
-# TaskOrg
+<h1 align="center">TaskOrg</h1>
 
-TaskOrg is a bilingual, local-first planner for **Android, iPhone/iPad and Windows**, built for people who want structure without having to design a productivity system first. Capture thoughts immediately, turn them into tasks, focus on the current day, and close the loop with a guided daily review.
+<p align="center">
+  <strong>Local-first, bilingual personal planner for Android, iOS, and Windows — with Kanban projects, focus timer, portable backups, and an optional AI planner.</strong>
+</p>
 
-[![Expo SDK 54](https://img.shields.io/badge/Expo-SDK%2054-000020?logo=expo)](https://expo.dev/)
-[![React Native](https://img.shields.io/badge/React%20Native-0.81-61DAFB?logo=react)](https://reactnative.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript)](https://www.typescriptlang.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+<p align="center">
+  <a href="README.md"><strong>English</strong></a> · <a href="README.es.md">Español</a>
+</p>
 
-## Highlights
+<p align="center">
+  <a href="https://github.com/Desppo/TaskOrg/actions/workflows/ci.yml"><img src="https://github.com/Desppo/TaskOrg/actions/workflows/ci.yml/badge.svg" alt="TaskOrg CI" /></a>
+  <a href="https://expo.dev/"><img src="https://img.shields.io/badge/Expo-SDK%2054-000020?logo=expo" alt="Expo SDK 54" /></a>
+  <a href="https://reactnative.dev/"><img src="https://img.shields.io/badge/React%20Native-0.81-61DAFB?logo=react" alt="React Native 0.81" /></a>
+  <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Desktop-Electron-47848F?logo=electron" alt="Electron Desktop" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript" alt="TypeScript Strict" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
+</p>
 
-- Frictionless inbox for ideas that are not organized yet.
-- **Tasks** view with three clear sections: Today (overdue + due today), Upcoming (future dates grouped by day), and No date.
-- Projects with configurable Kanban-style columns.
-- Calendar in agenda, week, and month modes.
-- Guided daily review: completed work, pending work, and free-form notes.
-- Archive with restoration support.
-- Spanish and English interfaces, plus system/light/dark themes.
-- JSON backup, restore, and double-confirmed data reset. The same file moves data between phone and computer.
-- Desktop app for Windows with the same screens and data format as the mobile app.
-- Calendar-based date selection, keyboard-aware forms, and safe-area spacing on iPhone.
-- No registration, backend, analytics, or cloud dependency at runtime.
+---
+
+## Why TaskOrg?
+
+TaskOrg is designed for people who want clarity and structure **without designing a productivity system from scratch** and **without handing their personal life to a cloud subscription**.
+
+- **100% Local-First**: Every task, project, note, milestone, event, and review lives in a real local SQLite database (`taskorg.db`). No accounts, no backend, no analytics, no runtime cloud dependency.
+- **One Codebase, Three Platforms**: Runs on **Android**, **iPhone/iPad** (including Expo Go on SDK 54 without Xcode), and **Windows Desktop** (Electron + built-in `node:sqlite`), sharing the exact same UI, migrations, and backup format.
+- **Optional AI Planning on Your Terms**: Bring your own API key (**Google Gemini**, **OpenAI**, **Anthropic**, or any OpenAI-compatible provider like OpenRouter/Groq) — or run **100% locally with Ollama / LM Studio**. Every AI proposal opens in an **editable preview** before touching your database.
+
+---
+
+## Features
+
+| Area | Capabilities |
+| --- | --- |
+| **Home & Quick Capture** | Context-aware next-step card (overdue → today → inbox → unscheduled → daily review), instant capture bar, and direct shortcuts to Focus, Stats, Search, and AI Planner. |
+| **Inbox & Triage** | Frictionless capture for unsorted thoughts; organize manually into tasks/projects or run **AI Inbox Triage** to classify notes in bulk with per-item approval. |
+| **Tasks, Subtasks & Tags** | Three clear sections (**Today**, **Upcoming** grouped by day, **No date**), priority levels (`0–3`), checklists (`task_subtasks`), color-coded `#tags`, estimated duration, quick filters, and collapsible completed-today list. |
+| **Recurring Tasks** | `DAILY`, `WEEKLY` (selectable weekdays), and `MONTHLY` rules with interval and end controls (*Never*, *End date*, or *Duration*), materializing occurrences on a 90-day horizon without cluttering your list. |
+| **Projects & Templates** | Customizable color & icon, pinning, archiving, **Kanban board**, sortable **List view**, **Milestones** with task assignment, autosaved **Project notes**, and **Duplicate as template** (clones structure with fresh open states and optional date shifting). |
+| **Calendar & Events** | **Agenda**, **Week**, and **Month** views combining scheduled tasks with dedicated **timed or all-day Calendar Events** (color-coded, editable, deletable). |
+| **Focus Mode (Pomodoro)** | Distraction-free timer (`15 / 25 / 45 / 60 min`) linked to any task or free session, live subtask checklist, logged `focused_minutes`, and one-tap task completion. |
+| **Daily Review & Progress** | Guided 3-step daily journal (auto-filled completed & pending tasks + persistent autosaved notes + *Last review* jump) plus a **Progress & Stats** screen with 7-day activity chart, 7/30-day totals, streak counter, focus time, and per-project progress. |
+| **Global Search** | Instant search across tasks, subtasks, projects, and inbox combined with filters for status, priority, schedule, project, and tag. |
+| **AI Assistant (Optional)** | **AI Project & Tasks Planner** (natural language → editable preview with columns, milestones, tasks, subtasks, tags, estimates, and recurrences → iterative refinement → atomic SQLite save), **Inbox Triage**, **Task Subtask Breakdown**, and **Daily Review Copilot**. |
+| **Desktop Experience** | Windows Electron app with native dialogs, OS-encrypted secret storage (`safeStorage`), adaptive wide layout (`1120px` on dense screens), and global keyboard shortcuts. |
+| **Portable Backups** | Full JSON export/import with preview (date & record counts) and atomic rollback on error. Transfer data seamlessly between Android, iPhone, and Windows. |
+| **Bilingual & Themed** | Full **English** and **Spanish** interface, plus **System / Light / Dark** themes. |
+
+---
+
+## AI Assistant & Privacy
+
+The AI Assistant is **disabled by default** and never makes background calls. You only invoke it when you explicitly tap an AI action.
+
+### Supported Providers
+- **Google Gemini** (`gemini-2.5-flash` or any Gemini model)
+- **OpenAI** (`gpt-4.1-mini`, `gpt-4o`, etc.)
+- **Anthropic Claude** (`claude-sonnet-4-20250514`, etc.)
+- **Ollama / LM Studio (Local)** (`http://localhost:11434/v1` on Windows, or your PC's LAN IP from your phone)
+- **OpenAI-Compatible** (OpenRouter, Groq, Together, custom HTTPS endpoints)
+
+### Security Guarantees
+- **Encrypted Credential Storage**: API keys are stored via `expo-secure-store` on Android/iOS and Electron's OS-backed `safeStorage` (`%APPDATA%\TaskOrg\secrets.json`) on Windows.
+- **Renderer Isolation on Desktop**: Electron performs AI requests inside the main process (`desktop/main.cjs`), so stored keys are never exposed back to the UI renderer and requests are not blocked by browser CORS.
+- **Excluded from Backups**: Credentials are never written to `taskorg.db` and are never included in exported JSON backups.
+- **Strict Transport Validation**: Endpoints must use `https://` — plaintext `http://` is restricted strictly to `localhost` and private LAN addresses for local models.
+- **Atomic Writes with Human Approval**: AI JSON outputs are strictly validated and sanitized (valid colors, icons, dates, priorities, recurrences, and safety limits), displayed in an editable preview, and committed in a single SQLite transaction only when you confirm.
+
+For setup instructions and example prompts (Spanish), see [docs/IA.md](docs/IA.md).
+
+---
 
 ## Architecture
 
-```text
-Expo Router screens
-        │
-UI components + providers (language, theme, refresh state)
-        │
-Typed repositories and backup services
-        │
-expo-sqlite ── local taskorg.db
+```mermaid
+flowchart TD
+    UI["Expo Router Screens (app/)<br/>Home · Tasks · Inbox · Calendar · Projects · Search · Focus · Stats · AI Planner"]
+    Providers["React Providers (src/providers/)<br/>Theme · Language · AISettings · DataVersion"]
+    AI["AI Domain Layer (src/ai/)<br/>Providers · Prompts · Strict Validator · Atomic Applier"]
+    Repos["Typed Repositories & Backups (src/data/)<br/>SQLite Migrations v1..v5 · Deferred Writes · JSON Backup/Restore"]
+    Platform["Platform Adapters (src/platform/)<br/>Backup Files · Alerts · Secure Storage · AI Transport · Shortcuts"]
+    Mobile["Android & iOS (Expo Go SDK 54)<br/>expo-sqlite · expo-secure-store · fetch"]
+    Desktop["Windows Desktop (Electron)<br/>Origin-checked IPC · node:sqlite · safeStorage · net.fetch"]
+
+    UI --> Providers
+    UI --> AI
+    UI --> Repos
+    AI --> Repos
+    AI --> Platform
+    Repos --> Mobile
+    Repos --> Desktop
+    Platform --> Mobile
+    Platform --> Desktop
 ```
 
-The app uses Expo Router for file-based navigation and keeps persistence behind repository functions. SQLite migrations run during startup, while React providers contain UI preferences and data refresh coordination. This separation keeps screens focused on interaction instead of SQL or storage details.
+### Repository Structure
 
 | Path | Responsibility |
 | --- | --- |
-| `app/` | Routes, tabs, forms, settings, archive, and daily review screens |
-| `src/components/` | Reusable visual primitives and task form controls |
-| `src/data/` | SQLite schema, migrations, repositories, backup and restore |
-| `src/providers/` | Language, theme, and data-version state |
-| `src/i18n/` | Spanish and English copy |
-| `src/theme/` | Shared light and dark design tokens |
-| `src/platform/` | Platform differences: backup files and dialogs on desktop, the desktop SQLite adapter |
-| `desktop/` | Electron main process, preload bridge and the SQLite host for the desktop app |
-| `scripts/` | Reliable LAN startup for Android/iPhone, local Android and desktop build automation |
-| `tests/` | Real SQLite migration, recurrence, backup transfer and desktop database checks |
+| `app/` | Expo Router screens, tabs (`home`, `today`, `inbox`, `calendar`, `projects`, hidden `agenda`), detail routes (`task/[id]`, `project/[id]`, `inbox/[id]`), and feature views (`ai-planner`, `search`, `focus`, `stats`, `settings`, `archive`, `review`) |
+| `src/ai/` | Multi-provider HTTP specs, bilingual prompt builders, strict JSON validator/sanitizer, and atomic SQLite plan applier |
+| `src/components/` | Reusable visual primitives (`Screen`, `Card`, `ActionButton`, `AppInput`, custom JS `DateField`, `TaskFormFields`, `ProgressBar`) |
+| `src/constants/` | Shared color and icon palettes (pure TypeScript, reusable across UI and AI validation) |
+| `src/data/` | SQLite schema & transactional migrations (`database.ts`), repositories (`repositories.ts`, `productivity-repositories.ts`), deferred write queue (`pending-writes.ts`), and JSON backup/restore (`data-management.ts`) |
+| `src/i18n/` | Strongly typed Spanish (`es`) and English (`en`) translation dictionary |
+| `src/platform/` | Platform splits (`.ts` vs `.web.ts`) for desktop SQLite adapter, native dialogs, backup file I/O, encrypted secrets, AI HTTP transport, and keyboard shortcuts |
+| `src/providers/` | Language, theme, AI settings, and data-version refresh providers |
+| `src/theme/` | Light and dark design tokens |
+| `src/utils/` | Local `YYYY-MM-DD` date arithmetic, recurrence end-date logic, and tab-bar layout helpers |
+| `desktop/` | Electron main process (`main.cjs`), preload bridge (`preload.cjs`), SQLite host (`database.cjs`), and `safeStorage` wrapper (`secrets.cjs`) |
+| `scripts/` | LAN dev launcher (`start-lan.js`), local Android APK builder (`build-android-local.js`), and Electron runner/packager (`desktop.js`, `build-desktop.js`) |
+| `tests/` | Real `node:sqlite` test suite covering migrations, backups, recurrence, productivity features, desktop IPC host, and AI planning |
 
-## Run locally
+---
 
-Requirements: Node.js 22.13+ (including the SQLite test runner), npm 9+, and Expo Go compatible with SDK 54.
+## Getting Started
+
+### Prerequisites
+- **Node.js 22.13+** (required for built-in `node:sqlite` in tests and the Electron host)
+- **npm 9+**
+- **Expo Go (SDK 54)** on Android or iPhone for instant mobile testing
 
 ```bash
+git clone https://github.com/Desppo/TaskOrg.git
+cd TaskOrg
 npm ci
-npm run dev:lan
 ```
 
-Scan the QR code from a phone on the same Wi-Fi network. The LAN launcher selects the local IPv4 address, clears Metro's cache, and avoids remote dependency checks during development.
+### Run on Android / iPhone (Expo Go)
 
-### Try it on your iPhone, without publishing
-
-Install and open Expo Go from the App Store, connect your iPhone and computer to the same Wi-Fi, then run:
+Connect your phone and computer to the same Wi-Fi network:
 
 ```bash
-npm run dev:iphone
+npm run dev:lan      # Auto-detects LAN IPv4 and clears Metro cache
+npm run dev:iphone   # Same, forced into Expo Go mode for physical iPhones
 ```
 
-Scan the terminal QR code with the **iPhone Camera**, choose **Open in Expo Go**, and allow local network access if prompted. This works from Windows and does not need Xcode or an Apple Developer membership. Keep the development server running while testing. TaskOrg remains a local-data app; testing in Expo Go does not install a standalone TaskOrg app.
+Scan the QR code with Expo Go (Android) or the iPhone Camera app. See [docs/IPHONE.md](docs/IPHONE.md) for iPhone setup and troubleshooting (Spanish).
 
-The project intentionally stays on SDK 54, which has an App Store version of Expo Go for physical iPhones. Check [Expo's compatibility instructions](https://docs.expo.dev/troubleshooting/expo-go-version-mismatch/) before upgrading. For setup, troubleshooting and Android-to-iPhone data transfer, see [the iPhone guide in Spanish](docs/IPHONE.md).
-
-## Quality checks
+### Run & Package on Windows Desktop (Electron)
 
 ```bash
-npm run type-check
-npm test
-npm run build
-npx expo-doctor
-npm audit --omit=dev --audit-level=high
+npm run desktop        # Exports dist/web and launches the Electron desktop app
+npm run build:desktop  # Builds releases/TaskOrg-<version>-windows-setup.exe
 ```
 
-`npm run build` exports the iOS, Android and web (desktop) JavaScript bundles. You can also use `npm run build:ios`, `npm run build:android` or `npm run build:web`. These exports validate bundling; they do not produce a signed IPA/APK. The GitHub Actions workflow checks TypeScript, database behavior, Expo compatibility, and both bundles on every push and pull request.
+- Desktop data is stored in `%APPDATA%\TaskOrg\taskorg.db`.
+- Set `TASKORG_USER_DATA_DIR=<folder>` to launch with an isolated profile for testing.
+- See [docs/ESCRITORIO.md](docs/ESCRITORIO.md) for installation and mobile ↔ PC transfer instructions (Spanish).
 
-The dependency overrides keep Metro packages aligned on 0.83.8 and PostCSS on 8.5.23 for security fixes while retaining SDK 54. [Metro 0.83.8 replaces the affected image parser](https://github.com/react/metro/releases/tag/v0.83.8). Revisit these pins when upgrading Expo.
+### Desktop Keyboard Shortcuts
 
-## Native iOS builds (optional)
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl + K` | Open Global Search |
+| `Ctrl + N` | Open Inbox / Quick Capture |
+| `Ctrl + Shift + A` | Open AI Planner |
+| `Ctrl + 1` … `Ctrl + 5` | Switch tabs (Home, Tasks, Inbox, Calendar, Projects) |
+| `Esc` | Go back |
 
-Expo generates the native iOS project from `app.json`; generated `ios/` files are excluded from Git. `npm run ios` needs macOS and Xcode. EAS builds can be requested from Windows:
-
-```bash
-npm run build:ios:simulator  # simulator only; running it needs a Mac
-npm run build:ios:preview    # registered iPhone; Apple Developer signing required
-npm run build:ipa            # store-signed IPA for TestFlight/App Store
-```
-
-EAS needs an Expo account and project setup on first use. Physical-device EAS builds additionally need Apple Developer credentials. None of these steps are required for the Expo Go path above. The repository contains no signing credentials or automatic publishing.
-
-## Android builds
-
-On a machine with Android Studio installed:
+### Native Mobile Builds (Optional)
 
 ```bash
+# Android (local preview APK with Android Studio / JDK 17)
 npm run build:apk
+
+# Cloud builds via Expo Application Services (EAS)
+npm run build:apk:cloud       # Android internal preview
+npm run build:aab             # Google Play bundle
+npm run build:ios:simulator   # iOS simulator build
+npm run build:ios:preview     # Signed preview for registered iPhone
+npm run build:ipa             # TestFlight / App Store IPA
 ```
 
-This creates a universal, directly installable preview APK in `releases/`. APK files and signing material are intentionally excluded from Git. Production builds use Expo Application Services:
+---
+
+## Quality Checks & Testing
+
+TaskOrg runs fast, real SQLite tests directly in Node without needing an emulator:
 
 ```bash
-npm run build:apk:cloud  # internal distribution
-npm run build:aab        # Google Play bundle
+npm run type-check                        # Strict TypeScript verification
+npm test                                  # 34 real SQLite & AI unit tests
+npx expo-doctor                           # Expo SDK 54 project health checks
+npm run build                             # Export iOS, Android & web JS bundles
+npm audit --omit=dev --audit-level=high   # Production dependency security audit
 ```
 
-## Desktop app (Windows)
+GitHub Actions (`.github/workflows/ci.yml`) runs this entire pipeline automatically on every push and pull request to `main`.
 
-The desktop app is the Expo web export of the same code, running inside Electron. Its database is a real SQLite file (`%APPDATA%\TaskOrg\taskorg.db`) managed by the Electron main process with Node's built-in `node:sqlite`, so the shared migrations, repositories and backup code run unchanged.
+> **Why Expo SDK 54?** SDK 54 is intentionally pinned because it matches the App Store version of Expo Go for physical iPhones without requiring macOS or an Apple Developer account. The `overrides` block in `package.json` applies security patches for transitive dependencies while preserving full SDK 54 compatibility.
 
-```bash
-npm run desktop        # export the web bundle and open the app with Electron
-npm run build:desktop  # build releases/TaskOrg-<version>-windows-setup.exe
-```
+---
 
-The installer is unsigned, so SmartScreen asks for confirmation on first run. Updates keep the existing data. To move data between phone and computer, export a backup on one device and import it on the other; see the [desktop guide in Spanish](docs/ESCRITORIO.md).
+## Backups & Data Ownership
 
-## Privacy and data ownership
+Your data belongs strictly to you:
 
-All user content is stored in SQLite on the device or computer. TaskOrg does not require an account and does not transmit planner data to a server. Backups are only created when the user explicitly exports them through the system share sheet.
+1. Go to **Settings → Backup → Export all my data**.
+2. Save the generated `taskorg-backup-….json` file outside the app (cloud drive, USB, local folder).
+3. To restore or migrate to another device (Android ↔ iPhone ↔ Windows), use **Settings → Import backup**. TaskOrg previews the export date and record counts before atomically replacing local data.
 
-**Settings → Backup → Export all my data** creates a JSON file with all planner tables, including notes, archived content, recurrence history, and language/theme preferences. Save it outside the app before updating or changing devices. Import shows the file's date and record counts before replacing local content. See the [backup and update guide](docs/BACKUPS.md) and the [usability review and improvements](docs/UX-REVIEW.md) (Spanish).
+See [docs/BACKUPS.md](docs/BACKUPS.md) for full recovery and upgrade instructions.
 
-## License
+---
+
+## Documentation
+
+- [Español README](README.es.md)
+- [AI Assistant Guide (ES)](docs/IA.md)
+- [Windows Desktop Guide (ES)](docs/ESCRITORIO.md)
+- [iPhone Setup Guide (ES)](docs/IPHONE.md)
+- [Backups & Transfers Guide (ES)](docs/BACKUPS.md)
+- [UX Review Notes (ES)](docs/UX-REVIEW.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+
+---
+
+## Contributing & License
+
+Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 Released under the [MIT License](LICENSE).

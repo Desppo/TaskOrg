@@ -32,9 +32,9 @@ CI (`.github/workflows/ci.yml`) runs: type-check → test → expo-doctor → bu
 
 ## Architecture
 
-**Layers:** Expo Router screens (`app/`) → providers + UI components (`src/providers`, `src/components`) → repositories (`src/data/repositories.ts`) → SQLite. Screens never contain SQL; they call repository functions. The path alias `@/*` maps to `src/*`.
+**Layers:** Expo Router screens (`app/`) → providers + UI components (`src/providers`, `src/components`) → AI domain (`src/ai/`) & repositories (`src/data/repositories.ts`, `src/data/productivity-repositories.ts`) → SQLite. Screens never contain SQL; they call repository functions. The path alias `@/*` maps to `src/*`.
 
-**Startup** (`app/_layout.tsx`): `ThemeProvider` → `LanguageProvider` → error boundary → `Suspense` → `SQLiteProvider` (`onInit={migrateDatabase}`) → `DataVersionProvider`. Tabs are `home`, `today` (shown as "Tasks"), `inbox`, `calendar` and `projects`. `agenda` (the daily review) is a hidden tab that `app/review.tsx` re-exports. Detail screens are `app/{task,inbox,project}/[id].tsx`.
+**Startup** (`app/_layout.tsx`): `ThemeProvider` → `LanguageProvider` → `AISettingsProvider` → error boundary → `Suspense` → `SQLiteProvider` (`onInit={migrateDatabase}`) → `DataVersionProvider`. Tabs are `home`, `today` (shown as "Tasks"), `inbox`, `calendar` and `projects`. `agenda` (the daily review) is a hidden tab that `app/review.tsx` re-exports. Detail and utility screens are `app/{task,inbox,project}/[id].tsx`, `app/search.tsx`, `app/focus.tsx`, `app/stats.tsx`, `app/ai-planner.tsx`, `app/settings.tsx`, and `app/archive.tsx`.
 
 **Repositories** are plain objects of async functions that take the `SQLiteDatabase` as their first argument (`taskRepository.listToday(db, date)`). Screens get `db` from `useSQLiteContext()`. Multi-statement mutations use `db.withExclusiveTransactionAsync`.
 
@@ -69,13 +69,16 @@ CI (`.github/workflows/ci.yml`) runs: type-check → test → expo-doctor → bu
 - Platform splits use `.web.ts` siblings (for example `src/platform/backup-file.ts` and `backup-file.web.ts`). Any new native-only Expo module needs a web path or it will break the desktop build.
 - On desktop the root layout centers the UI in a column of at most 900px.
 - Packaging (`electron-builder.config.cjs`) ships only `desktop/*.cjs`, `desktop/package.json` and `dist/web`. `beforeBuild: async () => false` is required: without it electron-builder falls back to the root `node_modules` and bundles all of React Native (about 750 MB).
+- Desktop AI requests run through Electron's main process (`ai:request` IPC) with OS-encrypted secrets (`desktop/secrets.cjs` using `safeStorage`), so keys never enter SQLite or backups and never return to the renderer. Global keyboard shortcuts live in `src/platform/desktop-shortcuts.web.ts`.
+
+**AI Assistant (`src/ai/`):** optional, BYOK + local Ollama/LM Studio. Supports Gemini, OpenAI, Anthropic, Ollama, and custom OpenAI-compatible endpoints. All outputs are validated and sanitized by `src/ai/validator.ts` (using shared palettes from `src/constants/palettes.ts`), previewed in UI, and saved atomically by `src/ai/applier.ts`.
 
 **i18n:** `src/i18n/translations.ts` defines `es` as the source of truth. `en` is typed `Record<TranslationKey, string>`, so a key missing from either language fails type-check. Use `t(key)` from `useLanguage()`. Language and theme preferences are stored in `expo-sqlite/kv-store`, not in the database tables, but they are included in backups.
 
 ## Tests run outside React Native
 
 `tests/helpers.cjs` transpiles TypeScript on the fly with `typescript.transpileModule` and runs it in Node against an in-memory `node:sqlite` database through a minimal adapter that implements `execAsync`, `runAsync`, `getFirstAsync`, `getAllAsync` and `withExclusiveTransactionAsync`. As a result:
-- Modules loaded by tests (`src/data/*`, `src/utils/*`) must use **relative imports**, not `@/`. Their only allowed runtime package import is `expo-crypto`, which is stubbed. Type-only imports such as `import type { SQLiteDatabase }` are fine.
+- Modules loaded by tests (`src/data/*`, `src/ai/*`, `src/constants/*`, `src/utils/*`) must use **relative imports**, not `@/`. Their only allowed runtime package import is `expo-crypto`, which is stubbed. Type-only imports such as `import type { SQLiteDatabase }` are fine.
 - If repository code starts using another expo-sqlite method, add it to the adapter in `helpers.cjs` **and** to the desktop adapter (`src/platform/desktop/sqlite-adapter.ts` plus `desktop/database.cjs`).
 - `tests/desktop-database.test.cjs` drives the real desktop host and adapter, with structured-cloned calls that mimic IPC. It also checks that backups move between the phone and desktop code paths in both directions.
 - Don't verify the desktop app by automating real windows or Windows dialogs on the user's machine. Use these headless tests and leave visual checks to the user.

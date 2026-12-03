@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { BackButton, Card, Screen, ScreenHeader, SectionHeader } from '@/components/ui';
+import { providerRequiresApiKey } from '@/ai/providers';
+import type { AIProviderId } from '@/ai/types';
+import { ActionButton, AppInput, BackButton, Card, Screen, ScreenHeader, SectionHeader } from '@/components/ui';
 import { createBackup, getDataStats, inspectBackup, resetAllData, restoreBackup, type DataStats } from '@/data/data-management';
 import { pickBackupFile, saveBackupFile } from '@/platform/backup-file';
+import { useAI } from '@/providers/ai-provider';
 import { useDataVersion } from '@/providers/data-version-provider';
 import { useLanguage } from '@/providers/language-provider';
 import { type ThemePreference, useAppTheme, useThemePreference } from '@/theme/theme';
@@ -22,10 +25,46 @@ export default function SettingsScreen() {
   const { language, locale, setLanguage, t } = useLanguage();
   const { preference, setPreference } = useThemePreference();
   const { refresh, version } = useDataVersion();
+  const ai = useAI();
   const [stats, setStats] = useState<DataStats>(emptyStats);
   const [busy, setBusyState] = useState<'export' | 'import' | 'reset' | null>(null);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [aiStatus, setAiStatus] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null);
+  const [testingAI, setTestingAI] = useState(false);
   const busyRef = useRef<typeof busy>(null);
   function setBusy(value: typeof busy) { busyRef.current = value; setBusyState(value); }
+
+  async function handleSaveApiKey() {
+    if (!apiKeyInput.trim()) return;
+    try {
+      await ai.saveApiKey(apiKeyInput);
+      setApiKeyInput('');
+      setAiStatus({ kind: 'ok', message: t('aiApiKeySaved') });
+    } catch (error) {
+      setAiStatus({ kind: 'error', message: error instanceof Error ? error.message : t('errorGeneric') });
+    }
+  }
+
+  async function handleClearApiKey() {
+    await ai.clearApiKey();
+    setApiKeyInput('');
+    setAiStatus(null);
+  }
+
+  async function handleTestAI() {
+    if (testingAI) return;
+    setTestingAI(true);
+    setAiStatus(null);
+    try {
+      await ai.testConnection({ apiKey: apiKeyInput.trim() || undefined });
+      setAiStatus({ kind: 'ok', message: t('aiTestSuccess') });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : '';
+      setAiStatus({ kind: 'error', message: detail ? `${t('aiTestError')} (${detail})` : t('aiTestError') });
+    } finally {
+      setTestingAI(false);
+    }
+  }
 
   const loadStats = useCallback(() => {
     getDataStats(db).then(setStats).catch(() => undefined);
@@ -171,6 +210,140 @@ export default function SettingsScreen() {
       </View>
 
       <View style={styles.section}>
+        <SectionHeader subtitle={t('aiSubtitle')} title={t('aiTitle')} />
+        <Card style={styles.preferenceCard}>
+          <View style={styles.switchRow}>
+            <PreferenceLabel icon="sparkles-outline" label={t('aiEnabled')} />
+            <Switch
+              onValueChange={(value) => { ai.updateSettings({ enabled: value }); setAiStatus(null); }}
+              thumbColor="#FFFFFF"
+              trackColor={{ false: theme.border, true: theme.accent }}
+              value={ai.settings.enabled}
+            />
+          </View>
+
+          {ai.settings.enabled ? (
+            <>
+              <View style={[styles.divider, { backgroundColor: theme.border }]} />
+              <PreferenceLabel icon="hardware-chip-outline" label={t('aiProvider')} />
+              <View style={styles.choiceRow}>
+                {([
+                  ['gemini', t('aiProviderGemini')],
+                  ['openai', t('aiProviderOpenAI')],
+                  ['anthropic', t('aiProviderAnthropic')],
+                  ['ollama', t('aiProviderOllama')],
+                  ['custom', t('aiProviderCustom')],
+                ] as Array<[AIProviderId, string]>).map(([providerId, label]) => (
+                  <PreferenceChoice
+                    key={providerId}
+                    active={ai.settings.provider === providerId}
+                    label={label}
+                    onPress={() => { ai.setProvider(providerId); setAiStatus(null); }}
+                  />
+                ))}
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>{t('aiModel')}</Text>
+                <AppInput
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  onChangeText={(model) => ai.updateSettings({ model })}
+                  placeholder="gemini-2.5-flash"
+                  value={ai.settings.model}
+                />
+              </View>
+
+              {ai.settings.provider === 'ollama' || ai.settings.provider === 'custom' ? (
+                <View style={styles.fieldGroup}>
+                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>{t('aiBaseUrl')}</Text>
+                  <AppInput
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    onChangeText={(baseUrl) => ai.updateSettings({ baseUrl })}
+                    placeholder="http://localhost:11434/v1"
+                    value={ai.settings.baseUrl}
+                  />
+                </View>
+              ) : null}
+
+              <View style={styles.fieldGroup}>
+                <View style={styles.keyHeaderRow}>
+                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>{t('aiApiKey')}</Text>
+                  <Text style={[styles.keyStatus, { color: ai.hasApiKey ? theme.success : theme.textMuted }]}>
+                    {ai.hasApiKey
+                      ? t('aiApiKeySaved')
+                      : providerRequiresApiKey(ai.settings.provider)
+                        ? t('aiApiKeyMissing')
+                        : t('aiApiKeyOptional')}
+                  </Text>
+                </View>
+                <AppInput
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  onChangeText={setApiKeyInput}
+                  placeholder={t('aiApiKeyPlaceholder')}
+                  secureTextEntry
+                  value={apiKeyInput}
+                />
+                <View style={styles.keyActions}>
+                  <View style={styles.flex}>
+                    <ActionButton
+                      disabled={!apiKeyInput.trim()}
+                      icon="key-outline"
+                      kind="ghost"
+                      label={t('aiSaveKey')}
+                      onPress={() => { void handleSaveApiKey(); }}
+                    />
+                  </View>
+                  {ai.hasApiKey ? (
+                    <ActionButton
+                      icon="trash-outline"
+                      kind="danger"
+                      label={t('aiClearKey')}
+                      onPress={() => { void handleClearApiKey(); }}
+                    />
+                  ) : null}
+                </View>
+              </View>
+
+              <View style={[styles.divider, { backgroundColor: theme.border }]} />
+              <View style={styles.switchRow}>
+                <View style={styles.flex}>
+                  <Text style={[styles.contextTitle, { color: theme.text }]}>{t('aiIncludeContext')}</Text>
+                  <Text style={[styles.contextHint, { color: theme.textMuted }]}>{t('aiIncludeContextHint')}</Text>
+                </View>
+                <Switch
+                  onValueChange={(value) => ai.updateSettings({ includeContext: value })}
+                  thumbColor="#FFFFFF"
+                  trackColor={{ false: theme.border, true: theme.accent }}
+                  value={ai.settings.includeContext}
+                />
+              </View>
+
+              <ActionButton
+                disabled={testingAI}
+                icon="pulse-outline"
+                label={testingAI ? t('aiTesting') : t('aiTestConnection')}
+                onPress={() => { void handleTestAI(); }}
+              />
+
+              {aiStatus ? (
+                <Text style={[styles.aiStatusText, { color: aiStatus.kind === 'ok' ? theme.success : theme.danger }]}>
+                  {aiStatus.message}
+                </Text>
+              ) : null}
+
+              <View style={[styles.aiPrivacyBox, { backgroundColor: theme.surfaceRaised }]}>
+                <Ionicons color={theme.accentSoft} name="shield-checkmark-outline" size={18} />
+                <Text style={[styles.aiPrivacyText, { color: theme.textSecondary }]}>{t('aiPrivacyNote')}</Text>
+              </View>
+            </>
+          ) : null}
+        </Card>
+      </View>
+
+      <View style={styles.section}>
         <SectionHeader title={t('appearance')} />
         <Card style={styles.preferenceCard}>
           <PreferenceLabel icon="language-outline" label={t('language')} />
@@ -206,6 +379,28 @@ export default function SettingsScreen() {
           />
         </Card>
       </View>
+
+      {Platform.OS === 'web' ? (
+        <View style={styles.section}>
+          <SectionHeader title={t('desktopShortcutsTitle')} />
+          <Card style={styles.preferenceCard}>
+            {[
+              ['Ctrl + K', t('shortcutSearch')],
+              ['Ctrl + N', t('shortcutCapture')],
+              ['Ctrl + Shift + A', t('shortcutAI')],
+              ['Ctrl + 1..5', t('shortcutTabs')],
+              ['Esc', t('shortcutBack')],
+            ].map(([keys, label]) => (
+              <View key={keys} style={styles.shortcutRow}>
+                <Text style={[styles.shortcutLabel, { color: theme.textSecondary }]}>{label}</Text>
+                <View style={[styles.shortcutBadge, { backgroundColor: theme.surfaceRaised, borderColor: theme.border }]}>
+                  <Text style={[styles.shortcutKeys, { color: theme.accentSoft }]}>{keys}</Text>
+                </View>
+              </View>
+            ))}
+          </Card>
+        </View>
+      ) : null}
 
       <View style={styles.section}>
         <SectionHeader title={t('about')} />
@@ -298,4 +493,19 @@ const styles = StyleSheet.create({
   dangerCard: { paddingVertical: 5 },
   aboutCard: { alignItems: 'center' },
   version: { fontSize: 12, marginTop: 5 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  fieldGroup: { gap: 6 },
+  fieldLabel: { fontSize: 12, fontWeight: '700' },
+  keyHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  keyStatus: { fontSize: 11, fontWeight: '700' },
+  keyActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  contextTitle: { fontSize: 13, fontWeight: '700' },
+  contextHint: { fontSize: 11, lineHeight: 16, marginTop: 2 },
+  aiStatusText: { fontSize: 12, fontWeight: '700', lineHeight: 18 },
+  aiPrivacyBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, borderRadius: 14, padding: 11 },
+  aiPrivacyText: { flex: 1, fontSize: 11, lineHeight: 17 },
+  shortcutRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  shortcutLabel: { fontSize: 13, fontWeight: '600' },
+  shortcutBadge: { borderRadius: 8, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 3 },
+  shortcutKeys: { fontSize: 11, fontWeight: '800' },
 });

@@ -3,10 +3,14 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { buildDailyReviewPrompt } from '@/ai/prompts';
+import type { AIDailyReviewSuggestion } from '@/ai/types';
+import { validateDailyReviewSuggestion } from '@/ai/validator';
 import { ActionButton, AppInput, BackButton, Card, IconButton, LoadingView, Screen, ScreenHeader } from '@/components/ui';
 import { dailyLogRepository, taskRepository } from '@/data/repositories';
 import { flushPendingWrites, queueWrite } from '@/data/pending-writes';
 import type { DailyLog, TaskItem } from '@/data/types';
+import { useAI } from '@/providers/ai-provider';
 import { useDataVersion } from '@/providers/data-version-provider';
 import { useLanguage } from '@/providers/language-provider';
 import { useAppTheme } from '@/theme/theme';
@@ -66,8 +70,9 @@ export default function AgendaScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const theme = useAppTheme();
-  const { locale, t } = useLanguage();
+  const { language, locale, t } = useLanguage();
   const { version } = useDataVersion();
+  const ai = useAI();
   const [date, setDate] = useState(toDateKey(new Date()));
   const [log, setLog] = useState<DailyLog>({ date, doneText: '', pendingText: '', notes: '' });
   const logRef = useRef(log);
@@ -76,6 +81,8 @@ export default function AgendaScreen() {
   const [loading, setLoading] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [lastReviewDate, setLastReviewDate] = useState<string | null>(null);
+  const [aiReviewBusy, setAiReviewBusy] = useState(false);
+  const [aiSuggestion, setAiSuggestion] = useState<AIDailyReviewSuggestion | null>(null);
   const saveGeneration = useRef(0);
 
   // Load last review date once on mount
@@ -145,6 +152,51 @@ export default function AgendaScreen() {
     router.back();
   }
 
+  async function requestAIReview() {
+    if (aiReviewBusy) return;
+    setAiReviewBusy(true);
+    try {
+      const upcoming = await taskRepository.listUpcoming(db, date);
+      const overdue = pending.filter((task) => task.dueDate && task.dueDate < date).map((task) => task.title);
+      const pendingToday = pending.filter((task) => !task.dueDate || task.dueDate >= date).map((task) => task.title);
+      const prompt = buildDailyReviewPrompt(
+        {
+          completedToday: completed.map((task) => task.title),
+          overdue,
+          pendingToday,
+          upcoming: upcoming.slice(0, 10).map((task) => `${task.dueDate}: ${task.title}`),
+        },
+        { today: date, language },
+      );
+      const raw = await ai.complete(prompt.system, prompt.user, { maxTokens: 1024, timeoutMs: 45_000 });
+      setAiSuggestion(validateDailyReviewSuggestion(raw));
+    } catch (error) {
+      Alert.alert(t('aiReviewAssist'), error instanceof Error ? error.message : t('errorGeneric'));
+    } finally {
+      setAiReviewBusy(false);
+    }
+  }
+
+  function insertAISummaryIntoNotes() {
+    if (!aiSuggestion?.summaryDraft) return;
+    const nextNotes = logRef.current.notes.trim()
+      ? `${logRef.current.notes.trim()}\n\n${aiSuggestion.summaryDraft}`
+      : aiSuggestion.summaryDraft;
+    updateField('notes', nextNotes);
+  }
+
+  function insertAIPrioritiesIntoPending() {
+    if (!aiSuggestion) return;
+    const bullets = [...aiSuggestion.topPriorities, ...aiSuggestion.pendingSuggestions]
+      .map((line) => `• ${line}`)
+      .join('\n');
+    if (!bullets) return;
+    const nextPending = logRef.current.pendingText.trim()
+      ? `${logRef.current.pendingText.trim()}\n${bullets}`
+      : bullets;
+    updateField('pendingText', nextPending);
+  }
+
   const dateLabel = fromDateKey(date).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const statusText = saveState === 'error' ? t('errorGeneric') : saveState === 'dirty' || saveState === 'saving' ? t('reviewSaving') : t('reviewSaved');
   const statusColor = saveState === 'error' ? theme.danger : saveState === 'dirty' || saveState === 'saving' ? theme.warning : theme.success;
@@ -189,6 +241,47 @@ export default function AgendaScreen() {
 
       {loading ? <LoadingView /> : (
         <>
+          {ai.isConfigured ? (
+            <View style={styles.aiReviewWrap}>
+              <ActionButton
+                disabled={aiReviewBusy}
+                icon="sparkles-outline"
+                kind="ghost"
+                label={aiReviewBusy ? t('aiReviewAssisting') : t('aiReviewAssist')}
+                onPress={() => { void requestAIReview(); }}
+              />
+              {aiSuggestion ? (
+                <Card style={styles.aiCard} tone="accent">
+                  <View style={styles.panelHeading}>
+                    <Text style={[styles.panelTitle, { color: theme.accentSoft }]}>{t('aiReviewSummaryTitle')}</Text>
+                    <Pressable hitSlop={8} onPress={() => setAiSuggestion(null)}>
+                      <Ionicons color={theme.textMuted} name="close" size={18} />
+                    </Pressable>
+                  </View>
+                  {aiSuggestion.summaryDraft ? (
+                    <Text style={[styles.aiBody, { color: theme.text }]}>{aiSuggestion.summaryDraft}</Text>
+                  ) : null}
+                  {aiSuggestion.topPriorities.length > 0 ? (
+                    <View style={styles.aiList}>
+                      <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>{t('aiReviewPrioritiesTitle')}</Text>
+                      {aiSuggestion.topPriorities.map((item, idx) => (
+                        <Text key={idx} style={[styles.aiBody, { color: theme.textSecondary }]}>• {item}</Text>
+                      ))}
+                    </View>
+                  ) : null}
+                  <View style={styles.aiBtnRow}>
+                    <View style={styles.flex}>
+                      <ActionButton icon="document-text-outline" kind="ghost" label={t('aiReviewInsertNotes')} onPress={insertAISummaryIntoNotes} />
+                    </View>
+                    <View style={styles.flex}>
+                      <ActionButton icon="list-outline" kind="ghost" label={t('aiReviewInsertPending')} onPress={insertAIPrioritiesIntoPending} />
+                    </View>
+                  </View>
+                </Card>
+              ) : null}
+            </View>
+          ) : null}
+
           <StepCard hint={t('reviewStepOneHint')} icon="trophy-outline" number={1} title={t('reviewStepOne')} tone="success">
             <View style={[styles.automaticPanel, { backgroundColor: theme.successSurface }]}>
               <View style={styles.panelHeading}>
@@ -277,4 +370,9 @@ const styles = StyleSheet.create({
   saveStatus: { alignItems: 'center', borderRadius: 17, flexDirection: 'row', gap: 10, padding: 14 },
   saveStatusText: { fontSize: 13, fontWeight: '900' },
   saveHint: { fontSize: 11, lineHeight: 16, marginTop: 2 },
+  aiReviewWrap: { gap: 10 },
+  aiCard: { gap: 10 },
+  aiBody: { fontSize: 13, lineHeight: 19 },
+  aiList: { gap: 4 },
+  aiBtnRow: { flexDirection: 'row', gap: 8 },
 });

@@ -1,25 +1,40 @@
 import { Component, Suspense, type ErrorInfo, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { DATABASE_NAME, migrateDatabase } from '@/data/database';
 import '@/platform/alert-support';
+import { useDesktopShortcuts } from '@/platform/desktop-shortcuts';
+import { AISettingsProvider } from '@/providers/ai-provider';
 import { DataVersionProvider } from '@/providers/data-version-provider';
 import { LanguageProvider } from '@/providers/language-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
 import { useAppTheme } from '@/theme/theme';
 
+function isWideDesktopRoute(pathname: string): boolean {
+  return (
+    pathname.startsWith('/project') ||
+    pathname.startsWith('/calendar') ||
+    pathname.startsWith('/ai-planner') ||
+    pathname.startsWith('/stats') ||
+    pathname.startsWith('/search')
+  );
+}
+
 function AppNavigation() {
   const theme = useAppTheme();
+  const pathname = usePathname();
+  useDesktopShortcuts();
+  const wide = Platform.OS === 'web' && isWideDesktopRoute(pathname);
   const stack = <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }} />;
   return (
     <>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       {Platform.OS === 'web' ? (
-        // Desktop windows are much wider than a phone; keep the mobile layout in a centered column.
+        // Desktop windows are much wider than a phone; keep comfortable reading widths, expanding on data-dense views.
         <View style={[styles.desktopFrame, { backgroundColor: theme.background }]}>
-          <View style={styles.desktopColumn}>{stack}</View>
+          <View style={[styles.desktopColumn, wide && styles.desktopColumnWide]}>{stack}</View>
         </View>
       ) : stack}
     </>
@@ -68,15 +83,17 @@ export default function RootLayout() {
   return (
     <ThemeProvider>
       <LanguageProvider>
-        <StartupErrorBoundary>
-          <Suspense fallback={<LoadingDatabase />}>
-            <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDatabase} useSuspense>
-              <DataVersionProvider>
-                <AppNavigation />
-              </DataVersionProvider>
-            </SQLiteProvider>
-          </Suspense>
-        </StartupErrorBoundary>
+        <AISettingsProvider>
+          <StartupErrorBoundary>
+            <Suspense fallback={<LoadingDatabase />}>
+              <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDatabase} useSuspense>
+                <DataVersionProvider>
+                  <AppNavigation />
+                </DataVersionProvider>
+              </SQLiteProvider>
+            </Suspense>
+          </StartupErrorBoundary>
+        </AISettingsProvider>
       </LanguageProvider>
     </ThemeProvider>
   );
@@ -85,6 +102,7 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   desktopFrame: { flex: 1, alignItems: 'center' },
   desktopColumn: { flex: 1, width: '100%', maxWidth: 900 },
+  desktopColumnWide: { maxWidth: 1120 },
   loading:{ flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingText: { fontSize: 15, marginTop: 14 },
   errorScreen: {

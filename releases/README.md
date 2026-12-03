@@ -6,11 +6,11 @@ Generated APK, AAB, IPA, iOS simulator and desktop installer files are excluded 
 
 `npm run build:desktop` writes `TaskOrg-<version>-windows-setup.exe` here and prints its SHA-256. The installer is unsigned, so Windows SmartScreen asks for confirmation on first run. Installing a new version over an existing one keeps the data in `%APPDATA%\TaskOrg`. See the [desktop guide](../docs/ESCRITORIO.md) (Spanish).
 
-## Version 0.5.0
+## Version 1.0.0
 
-`TaskOrg-0.5.0-android-preview.apk` includes the complete backup section, import preview, reliable note saving, and the simplified Home, Inbox and Tasks screens. Its Android version code is 5 and its application ID remains `com.taskorg.mobile`.
+`TaskOrg-1.0.0-android-preview.apk` and `TaskOrg-1.0.0-windows-setup.exe` include the full SQLite v5 schema (subtasks, tags, calendar events, estimated/focused time), Focus Mode, Global Search, Weekly Stats, Project Templates, Desktop Keyboard Shortcuts, and the optional Multi-Provider AI Assistant (Gemini, OpenAI, Anthropic, Ollama local). Android version code is 6 and iOS build number is 6; the application ID remains `com.taskorg.mobile`.
 
-Export your data from the installed version before updating and save the JSON outside TaskOrg. Install the new APK over the existing app without uninstalling it. See the [backup guide](../docs/BACKUPS.md) for recovery and device transfers.
+Export your data from the installed version before updating and save the JSON outside TaskOrg. Install the new release over the existing app without uninstalling it. Backups from 0.5.0 remain fully compatible. See [docs/BACKUPS.md](../docs/BACKUPS.md) and [docs/IA.md](../docs/IA.md).
 
 ## Build
 

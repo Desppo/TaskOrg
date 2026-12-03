@@ -17,6 +17,8 @@ export interface TaskItem {
   projectId: string | null;
   columnId: string | null;
   milestoneId: string | null;
+  estimatedMinutes: number | null;
+  focusedMinutes: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -29,6 +31,30 @@ export interface TaskDraft {
   projectId: string | null;
   columnId: string | null;
   milestoneId: string | null;
+  estimatedMinutes?: number | null;
+}
+
+export interface Subtask {
+  id: string;
+  taskId: string;
+  title: string;
+  completed: boolean;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubtaskProgress {
+  completed: number;
+  total: number;
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+  color: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ArchivedTask extends TaskItem {
@@ -111,6 +137,79 @@ export interface CalendarItem {
   date: string;
   completed: boolean;
   color: string;
+  startAt?: string;
+  endAt?: string;
+  allDay?: boolean;
+  description?: string | null;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  description: string | null;
+  date: string;         // YYYY-MM-DD
+  startTime: string | null; // HH:MM when allDay = false
+  endTime: string | null;   // HH:MM when allDay = false
+  allDay: boolean;
+  color: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CalendarEventDraft {
+  title: string;
+  description: string | null;
+  date: string;
+  startTime: string | null;
+  endTime: string | null;
+  allDay: boolean;
+  color: string;
+}
+
+export interface SearchFilter {
+  query: string;
+  status?: 'ALL' | 'OPEN' | 'DONE' | 'ARCHIVED';
+  priority?: Priority | null;
+  projectId?: string | null;
+  tagId?: string | null;
+  dueFilter?: 'ALL' | 'WITH_DATE' | 'NO_DATE';
+}
+
+export interface SearchTaskHit extends TaskItem {
+  projectName: string | null;
+}
+
+export interface SearchResults {
+  tasks: SearchTaskHit[];
+  projects: ProjectSummary[];
+  inbox: InboxItem[];
+}
+
+export interface DailyCompletionPoint {
+  date: string;
+  completedTasks: number;
+  completedOccurrences: number;
+  total: number;
+}
+
+export interface ProjectProgressStat {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  completedTasks: number;
+  totalTasks: number;
+}
+
+export interface WeeklyStats {
+  days: DailyCompletionPoint[];
+  completedLast7Days: number;
+  completedLast30Days: number;
+  focusedMinutesTotal: number;
+  openTasksCount: number;
+  overdueTasksCount: number;
+  currentStreakDays: number;
+  projects: ProjectProgressStat[];
 }
 
 // ─── Recurrence ──────────────────────────────────────────────────────────────

@@ -37,6 +37,8 @@ interface TaskRow {
   project_id: string | null;
   column_id: string | null;
   milestone_id: string | null;
+  estimated_minutes: number | null;
+  focused_minutes: number;
   created_at: string;
   updated_at: string;
 }
@@ -80,6 +82,8 @@ function mapTask(row: TaskRow): TaskItem {
     projectId: row.project_id,
     columnId: row.column_id,
     milestoneId: row.milestone_id,
+    estimatedMinutes: row.estimated_minutes ?? null,
+    focusedMinutes: row.focused_minutes ?? 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -87,7 +91,7 @@ function mapTask(row: TaskRow): TaskItem {
 
 const TASK_SELECT = `
   SELECT id, title, notes, due_date, priority, status, completed_on,
-         project_id, column_id, milestone_id, created_at, updated_at
+         project_id, column_id, milestone_id, estimated_minutes, focused_minutes, created_at, updated_at
   FROM tasks
 `;
 
@@ -155,8 +159,8 @@ export const inboxRepository = {
       const timestamp = now();
       await transaction.runAsync(
         `INSERT INTO tasks
-          (id, area_id, project_id, column_id, milestone_id, title, notes, due_date, priority, status, completed_on, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (id, area_id, project_id, column_id, milestone_id, title, notes, due_date, priority, status, completed_on, estimated_minutes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         taskId,
         GENERAL_AREA_ID,
         draft.projectId,
@@ -168,6 +172,7 @@ export const inboxRepository = {
         draft.priority,
         status,
         completedOn,
+        draft.estimatedMinutes ?? null,
         timestamp,
         timestamp,
       );
@@ -287,7 +292,7 @@ export const taskRepository = {
     await db.runAsync(
       `UPDATE tasks
        SET title = ?, notes = ?, due_date = ?, priority = ?, project_id = ?, column_id = ?, milestone_id = ?,
-           status = ?, completed_on = ?, updated_at = ?
+           estimated_minutes = ?, status = ?, completed_on = ?, updated_at = ?
        WHERE id = ? AND deleted_at IS NULL`,
       draft.title.trim(),
       draft.notes,
@@ -296,8 +301,20 @@ export const taskRepository = {
       draft.projectId,
       draft.columnId,
       draft.milestoneId,
+      draft.estimatedMinutes ?? null,
       status,
       completedOn,
+      now(),
+      id,
+    );
+  },
+
+  async addFocusedMinutes(db: SQLiteDatabase, id: string, minutes: number): Promise<void> {
+    const clean = Math.max(0, Math.round(minutes));
+    if (clean === 0) return;
+    await db.runAsync(
+      'UPDATE tasks SET focused_minutes = focused_minutes + ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+      clean,
       now(),
       id,
     );
@@ -324,7 +341,8 @@ export const taskRepository = {
   async listArchived(db: SQLiteDatabase): Promise<ArchivedTask[]> {
     const rows = await db.getAllAsync<TaskRow & { project_name: string | null }>(
       `SELECT t.id, t.title, t.notes, t.due_date, t.priority, t.status, t.completed_on,
-              t.project_id, t.column_id, t.created_at, t.updated_at, p.name AS project_name
+              t.project_id, t.column_id, t.milestone_id, t.estimated_minutes, t.focused_minutes,
+              t.created_at, t.updated_at, p.name AS project_name
        FROM tasks t
        LEFT JOIN projects p ON p.id = t.project_id
        WHERE t.deleted_at IS NULL AND t.status = 'ARCHIVED'
@@ -578,6 +596,144 @@ export const projectRepository = {
       taskId,
     );
   },
+
+  async duplicateAsTemplate(
+    db: SQLiteDatabase,
+    sourceProjectId: string,
+    newName: string,
+    shiftDays = 0,
+  ): Promise<string> {
+    const cleanName = newName.trim();
+    if (!cleanName) throw new Error('Project name cannot be empty.');
+    const delta = Number.isFinite(shiftDays) ? Math.round(shiftDays) : 0;
+    const shiftKey = (value: string | null): string | null => {
+      if (!value || delta === 0) return value;
+      const d = keyToDate(value);
+      d.setDate(d.getDate() + delta);
+      return dateToKey(d);
+    };
+
+    const newProjectId = Crypto.randomUUID();
+    await db.withExclusiveTransactionAsync(async (tx) => {
+      const source = await tx.getFirstAsync<ProjectRow>(
+        'SELECT id, name, description, color, icon, pinned, archived_at FROM projects WHERE id = ? AND deleted_at IS NULL',
+        sourceProjectId,
+      );
+      if (!source) throw new Error('Source project not found.');
+
+      const timestamp = now();
+      const posRow = await tx.getFirstAsync<{ position: number }>(
+        'SELECT COALESCE(MAX(position) + 1, 0) AS position FROM projects',
+      );
+      await tx.runAsync(
+        `INSERT INTO projects (id, area_id, name, description, color, icon, position, pinned, archived_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`,
+        newProjectId,
+        GENERAL_AREA_ID,
+        cleanName,
+        source.description,
+        source.color,
+        source.icon,
+        posRow?.position ?? 0,
+        timestamp,
+        timestamp,
+      );
+
+      const columns = await tx.getAllAsync<ProjectColumnRow>(
+        'SELECT id, name, position FROM project_columns WHERE project_id = ? AND deleted_at IS NULL ORDER BY position, created_at',
+        sourceProjectId,
+      );
+      let firstColumnId: string | null = null;
+      for (const [index, column] of columns.entries()) {
+        const newColId = Crypto.randomUUID();
+        if (index === 0) firstColumnId = newColId;
+        await tx.runAsync(
+          'INSERT INTO project_columns (id, project_id, name, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+          newColId,
+          newProjectId,
+          column.name,
+          index,
+          timestamp,
+          timestamp,
+        );
+      }
+
+      const milestones = await tx.getAllAsync<MilestoneRow>(
+        'SELECT id, project_id, title, target_date, completed, created_at FROM project_milestones WHERE project_id = ? ORDER BY created_at',
+        sourceProjectId,
+      );
+      const milestoneMap = new Map<string, string>();
+      for (const ms of milestones) {
+        const newMsId = Crypto.randomUUID();
+        milestoneMap.set(ms.id, newMsId);
+        await tx.runAsync(
+          'INSERT INTO project_milestones (id, project_id, title, target_date, completed, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)',
+          newMsId,
+          newProjectId,
+          ms.title,
+          shiftKey(ms.target_date),
+          timestamp,
+          timestamp,
+        );
+      }
+
+      const tasks = await tx.getAllAsync<TaskRow>(
+        `${TASK_SELECT} WHERE project_id = ? AND deleted_at IS NULL AND status != 'ARCHIVED' ORDER BY position, created_at`,
+        sourceProjectId,
+      );
+      for (const [taskIndex, task] of tasks.entries()) {
+        const newTaskId = Crypto.randomUUID();
+        const mappedMilestone = task.milestone_id ? (milestoneMap.get(task.milestone_id) ?? null) : null;
+        await tx.runAsync(
+          `INSERT INTO tasks
+            (id, area_id, project_id, column_id, milestone_id, title, notes, due_date, priority, status, completed_on, position, estimated_minutes, focused_minutes, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', NULL, ?, ?, 0, ?, ?)`,
+          newTaskId,
+          GENERAL_AREA_ID,
+          newProjectId,
+          firstColumnId,
+          mappedMilestone,
+          task.title,
+          task.notes,
+          shiftKey(task.due_date),
+          task.priority,
+          taskIndex,
+          task.estimated_minutes,
+          timestamp,
+          timestamp,
+        );
+
+        const subtasks = await tx.getAllAsync<{ title: string; position: number }>(
+          'SELECT title, position FROM task_subtasks WHERE task_id = ? ORDER BY position, created_at',
+          task.id,
+        );
+        for (const sub of subtasks) {
+          await tx.runAsync(
+            'INSERT INTO task_subtasks (id, task_id, title, completed, position, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)',
+            Crypto.randomUUID(),
+            newTaskId,
+            sub.title,
+            sub.position,
+            timestamp,
+            timestamp,
+          );
+        }
+
+        const taskTags = await tx.getAllAsync<{ tag_id: string }>(
+          'SELECT tag_id FROM task_tags WHERE task_id = ?',
+          task.id,
+        );
+        for (const row of taskTags) {
+          await tx.runAsync(
+            'INSERT OR IGNORE INTO task_tags (task_id, tag_id) VALUES (?, ?)',
+            newTaskId,
+            row.tag_id,
+          );
+        }
+      }
+    });
+    return newProjectId;
+  },
 };
 
 // ─── Milestone helpers ────────────────────────────────────────────────────────
@@ -649,15 +805,42 @@ export const calendarRepository = {
       startDate,
       endDate,
     );
-    const events = await db.getAllAsync<CalendarItem>(
-      `SELECT id, 'event' AS kind, title, substr(start_at, 1, 10) AS date,
-              0 AS completed, color
+    const events = await db.getAllAsync<{
+      id: string;
+      title: string;
+      date: string;
+      color: string;
+      start_at: string;
+      end_at: string;
+      all_day: number;
+      description: string | null;
+    }>(
+      `SELECT id, title, substr(start_at, 1, 10) AS date, color, start_at, end_at, all_day, description
        FROM events
-       WHERE deleted_at IS NULL AND substr(start_at, 1, 10) BETWEEN ? AND ?`,
+       WHERE deleted_at IS NULL AND substr(start_at, 1, 10) BETWEEN ? AND ?
+       ORDER BY start_at ASC`,
       startDate,
       endDate,
     );
-    return [...tasks, ...events].sort((left, right) => left.date.localeCompare(right.date));
+    const mappedTasks: CalendarItem[] = tasks.map((item) => ({ ...item, completed: Boolean(item.completed) }));
+    const mappedEvents: CalendarItem[] = events.map((ev) => ({
+      id: ev.id,
+      kind: 'event',
+      title: ev.title,
+      date: ev.date,
+      completed: false,
+      color: ev.color,
+      startAt: ev.start_at,
+      endAt: ev.end_at,
+      allDay: ev.all_day === 1,
+      description: ev.description,
+    }));
+    return [...mappedTasks, ...mappedEvents].sort((left, right) => {
+      const dateCmp = left.date.localeCompare(right.date);
+      if (dateCmp !== 0) return dateCmp;
+      if (left.kind !== right.kind) return left.kind === 'event' ? -1 : 1;
+      return (left.startAt ?? '').localeCompare(right.startAt ?? '');
+    });
   },
 
   async listMonth(db: SQLiteDatabase, month: string): Promise<CalendarItem[]> {
@@ -669,14 +852,36 @@ export const calendarRepository = {
        WHERE deleted_at IS NULL AND status != 'ARCHIVED' AND due_date LIKE ?`,
       `${month}%`,
     );
-    const events = await db.getAllAsync<CalendarItem>(
-      `SELECT id, 'event' AS kind, title, substr(start_at, 1, 10) AS date,
-              0 AS completed, color
+    const events = await db.getAllAsync<{
+      id: string;
+      title: string;
+      date: string;
+      color: string;
+      start_at: string;
+      end_at: string;
+      all_day: number;
+      description: string | null;
+    }>(
+      `SELECT id, title, substr(start_at, 1, 10) AS date, color, start_at, end_at, all_day, description
        FROM events
-       WHERE deleted_at IS NULL AND start_at LIKE ?`,
+       WHERE deleted_at IS NULL AND start_at LIKE ?
+       ORDER BY start_at ASC`,
       `${month}%`,
     );
-    return [...tasks, ...events].sort((left, right) => left.date.localeCompare(right.date));
+    const mappedTasks: CalendarItem[] = tasks.map((item) => ({ ...item, completed: Boolean(item.completed) }));
+    const mappedEvents: CalendarItem[] = events.map((ev) => ({
+      id: ev.id,
+      kind: 'event',
+      title: ev.title,
+      date: ev.date,
+      completed: false,
+      color: ev.color,
+      startAt: ev.start_at,
+      endAt: ev.end_at,
+      allDay: ev.all_day === 1,
+      description: ev.description,
+    }));
+    return [...mappedTasks, ...mappedEvents].sort((left, right) => left.date.localeCompare(right.date));
   },
 };
 
@@ -992,3 +1197,11 @@ export const recurrenceRepository = {
     );
   },
 };
+
+export {
+  eventRepository,
+  searchRepository,
+  statsRepository,
+  subtaskRepository,
+  tagRepository,
+} from './productivity-repositories';
