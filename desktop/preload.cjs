@@ -19,4 +19,12 @@ contextBridge.exposeInMainWorld('taskorgDesktop', {
     saveText: (options) => ipcRenderer.invoke('file:save-text', options),
     openText: (options) => ipcRenderer.invoke('file:open-text', options),
   },
+  secrets: {
+    set: (key, value) => ipcRenderer.invoke('secrets:set', key, value),
+    has: (key) => ipcRenderer.invoke('secrets:has', key),
+    remove: (key) => ipcRenderer.invoke('secrets:delete', key),
+  },
+  ai: {
+    request: (options) => ipcRenderer.invoke('ai:request', options),
+  },
 });

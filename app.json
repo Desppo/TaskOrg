@@ -8,7 +8,11 @@
     "scheme": "taskorg",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.taskorg.mobile",
@@ -34,7 +38,17 @@
     },
     "plugins": [
       "expo-router",
-      ["expo-localization", { "supportedLocales": { "ios": ["es", "en"] } }],
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": [
+              "es",
+              "en"
+            ]
+          }
+        }
+      ],
       "expo-sqlite",
       [
         "expo-splash-screen",
@@ -48,7 +62,8 @@
             "backgroundColor": "#0B0C12"
           }
         }
-      ]
+      ],
+      "expo-secure-store"
     ]
   }
 }

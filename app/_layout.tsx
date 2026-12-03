@@ -5,6 +5,7 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { DATABASE_NAME, migrateDatabase } from '@/data/database';
 import '@/platform/alert-support';
+import { AISettingsProvider } from '@/providers/ai-provider';
 import { DataVersionProvider } from '@/providers/data-version-provider';
 import { LanguageProvider } from '@/providers/language-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
@@ -68,15 +69,17 @@ export default function RootLayout() {
   return (
     <ThemeProvider>
       <LanguageProvider>
-        <StartupErrorBoundary>
-          <Suspense fallback={<LoadingDatabase />}>
-            <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDatabase} useSuspense>
-              <DataVersionProvider>
-                <AppNavigation />
-              </DataVersionProvider>
-            </SQLiteProvider>
-          </Suspense>
-        </StartupErrorBoundary>
+        <AISettingsProvider>
+          <StartupErrorBoundary>
+            <Suspense fallback={<LoadingDatabase />}>
+              <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDatabase} useSuspense>
+                <DataVersionProvider>
+                  <AppNavigation />
+                </DataVersionProvider>
+              </SQLiteProvider>
+            </Suspense>
+          </StartupErrorBoundary>
+        </AISettingsProvider>
       </LanguageProvider>
     </ThemeProvider>
   );

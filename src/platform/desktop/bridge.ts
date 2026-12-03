@@ -24,6 +24,22 @@ export interface DesktopMessageOptions {
   type?: 'info' | 'warning';
 }
 
+export interface DesktopAIRequestOptions {
+  url: string;
+  headers: Record<string, string>;
+  body: string;
+  authHeaderName?: string | null;
+  authHeaderPrefix?: string;
+  apiKeyOverride?: string;
+  timeoutMs?: number;
+}
+
+export interface DesktopAIResponse {
+  status: number;
+  ok: boolean;
+  bodyText: string;
+}
+
 export interface DesktopBridge {
   platform: string;
   db: DesktopDatabaseBridge;
@@ -31,6 +47,14 @@ export interface DesktopBridge {
     message(options: DesktopMessageOptions): Promise<number>;
     saveText(options: { defaultName: string; content: string; title?: string }): Promise<string | null>;
     openText(options: { title?: string }): Promise<{ name: string; content: string } | null>;
+  };
+  secrets: {
+    set(key: string, value: string): Promise<void>;
+    has(key: string): Promise<boolean>;
+    remove(key: string): Promise<void>;
+  };
+  ai: {
+    request(options: DesktopAIRequestOptions): Promise<DesktopAIResponse>;
   };
 }
 
