@@ -138,6 +138,17 @@ export default function HomeScreen() {
         <NavigationTile icon="bar-chart-outline" label={t('statsTitle')} onPress={() => router.push('/stats')} tone="info" />
       </View>
 
+      <Pressable accessibilityRole="button" onPress={() => router.push('/ai-planner')}>
+        <Card style={styles.linkCard} tone="accent">
+          <View style={[styles.linkIcon, { backgroundColor: theme.accentSurfaceStrong }]}><Ionicons color={theme.accentSoft} name="sparkles" size={21} /></View>
+          <View style={styles.flex}>
+            <Text style={[styles.linkTitle, { color: theme.text }]}>{t('aiPlannerTitle')}</Text>
+            <Text style={[styles.linkHint, { color: theme.textMuted }]}>{t('aiPlannerSubtitle')}</Text>
+          </View>
+          <Ionicons color={theme.textMuted} name="chevron-forward" size={18} />
+        </Card>
+      </Pressable>
+
       <Pressable accessibilityRole="button" onPress={() => router.push('/review')}>
         <Card style={styles.linkCard}>
           <View style={[styles.linkIcon, { backgroundColor: theme.successSurface }]}><Ionicons color={theme.success} name="journal-outline" size={21} /></View>

@@ -3,10 +3,13 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { buildSubtaskBreakdownPrompt } from '@/ai/prompts';
+import { validateSubtaskBreakdown } from '@/ai/validator';
 import { TaskFormFields } from '@/components/task-form-fields';
 import { ActionButton, AppInput, BackButton, Card, IconButton, LoadingView, Screen, ScreenHeader, SectionHeader } from '@/components/ui';
 import { projectRepository, recurrenceRepository, subtaskRepository, tagRepository, taskRepository } from '@/data/repositories';
 import type { Priority, ProjectDestination, RecurrenceDraft, Subtask, Tag, TaskItem } from '@/data/types';
+import { useAI } from '@/providers/ai-provider';
 import { useDataVersion } from '@/providers/data-version-provider';
 import { useLanguage } from '@/providers/language-provider';
 import { useAppTheme } from '@/theme/theme';
@@ -22,8 +25,9 @@ export default function TaskEditorScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const theme = useAppTheme();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const { refresh } = useDataVersion();
+  const ai = useAI();
   const [task, setTask] = useState<TaskItem | null>(null);
   const [projects, setProjects] = useState<ProjectDestination[]>([]);
   const [title, setTitle] = useState('');
@@ -37,6 +41,8 @@ export default function TaskEditorScreen() {
   const [estimatedMinutes, setEstimatedMinutes] = useState('');
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [newSubtask, setNewSubtask] = useState('');
+  const [splittingAI, setSplittingAI] = useState(false);
+  const [aiSubtaskDrafts, setAiSubtaskDrafts] = useState<Array<{ title: string; selected: boolean }> | null>(null);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [newTagName, setNewTagName] = useState('');
@@ -195,6 +201,36 @@ export default function TaskEditorScreen() {
     refresh();
   }
 
+  async function splitTaskWithAI() {
+    if (!task || !title.trim() || splittingAI) return;
+    setSplittingAI(true);
+    try {
+      const prompt = buildSubtaskBreakdownPrompt(
+        title,
+        notes.trim() || null,
+        subtasks.map((s) => s.title),
+        { today, language },
+      );
+      const raw = await ai.complete(prompt.system, prompt.user, { maxTokens: 1024, timeoutMs: 45_000 });
+      const parsed = validateSubtaskBreakdown(raw);
+      setAiSubtaskDrafts(parsed.subtasks.map((step) => ({ title: step, selected: true })));
+    } catch (err) {
+      Alert.alert(t('aiSplitSubtasks'), err instanceof Error ? err.message : t('errorGeneric'));
+    } finally {
+      setSplittingAI(false);
+    }
+  }
+
+  async function applyAISubtasks() {
+    if (!task || !aiSubtaskDrafts) return;
+    const chosen = aiSubtaskDrafts.filter((d) => d.selected).map((d) => d.title);
+    if (chosen.length === 0) return;
+    const created = await subtaskRepository.createMany(db, task.id, chosen);
+    setSubtasks((prev) => [...prev, ...created]);
+    setAiSubtaskDrafts(null);
+    refresh();
+  }
+
   async function createTag() {
     const clean = newTagName.trim().replace(/^#+/, '');
     if (!clean) return;
@@ -307,6 +343,41 @@ export default function TaskEditorScreen() {
           />
           <IconButton icon="add" label={t('add')} onPress={() => { void addSubtask(); }} />
         </View>
+        {ai.isConfigured && !aiSubtaskDrafts ? (
+          <ActionButton
+            disabled={splittingAI || !title.trim()}
+            icon="sparkles-outline"
+            kind="ghost"
+            label={splittingAI ? t('aiSplitting') : t('aiSplitSubtasks')}
+            onPress={() => { void splitTaskWithAI(); }}
+          />
+        ) : null}
+        {aiSubtaskDrafts ? (
+          <View style={[styles.aiDraftBox, { backgroundColor: theme.accentSurface, borderColor: theme.border }]}>
+            <View style={styles.inlineRow}>
+              <Text style={[styles.aiDraftTitle, styles.flex, { color: theme.text }]}>{t('aiSubtasksPreviewTitle')}</Text>
+              <Pressable hitSlop={8} onPress={() => setAiSubtaskDrafts(null)}>
+                <Ionicons color={theme.textMuted} name="close" size={18} />
+              </Pressable>
+            </View>
+            {aiSubtaskDrafts.map((draft, idx) => (
+              <Pressable
+                key={`${draft.title}-${idx}`}
+                onPress={() => setAiSubtaskDrafts((prev) => prev ? prev.map((d, i) => (i === idx ? { ...d, selected: !d.selected } : d)) : null)}
+                style={styles.subtaskCheck}
+              >
+                <Ionicons color={draft.selected ? theme.accent : theme.textMuted} name={draft.selected ? 'checkbox' : 'square-outline'} size={19} />
+                <Text style={[styles.subtaskTitle, { color: theme.text }]}>{draft.title}</Text>
+              </Pressable>
+            ))}
+            <ActionButton
+              disabled={!aiSubtaskDrafts.some((d) => d.selected)}
+              icon="checkmark-done-outline"
+              label={t('aiAddSelectedSubtasks')}
+              onPress={() => { void applyAISubtasks(); }}
+            />
+          </View>
+        ) : null}
       </Card>
 
       {/* Tags & Estimated Duration */}
@@ -405,6 +476,8 @@ const styles = StyleSheet.create({
   subtaskTitle: { flex: 1, fontSize: 14, fontWeight: '600' },
   strike: { textDecorationLine: 'line-through' },
   inlineRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  aiDraftBox: { borderRadius: 14, borderWidth: 1, padding: 12, gap: 8 },
+  aiDraftTitle: { fontSize: 13, fontWeight: '800' },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tagChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6 },
   tagChipText: { fontSize: 12, fontWeight: '700' },

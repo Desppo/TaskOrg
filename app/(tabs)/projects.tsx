@@ -337,6 +337,7 @@ export default function ProjectsScreen() {
         <View style={styles.flex}>
           <ScreenHeader subtitle={t("projectsSubtitle")} title={t("projectsTitle")} />
         </View>
+        <IconButton icon="sparkles-outline" label={t('aiPlannerTitle')} onPress={() => router.push('/ai-planner')} />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={viewGrid ? t('viewList') : t('viewGrid')}
