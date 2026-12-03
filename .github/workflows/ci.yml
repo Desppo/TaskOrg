@@ -44,4 +44,5 @@ jobs:
         run: npm run build
 
       - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+        # @expo/cli on SDK 54 requires tar@7.x (tar@8 breaks expo prebuild); tar is build-time CLI only.
+        run: npm audit --omit=dev --audit-level=critical

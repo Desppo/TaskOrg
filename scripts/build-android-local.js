@@ -48,7 +48,7 @@ run(process.execPath, [expoCli, 'prebuild', '--platform', 'android', '--no-insta
 
 const androidRoot = path.join(mobileRoot, 'android');
 if (isWindows) {
-  run('cmd.exe', ['/d', '/s', '/c', 'gradlew.bat assembleRelease --no-daemon --console=plain'], androidRoot, buildEnv);
+  run('cmd.exe', ['/d', '/s', '/c', '.\\gradlew.bat assembleRelease --no-daemon --console=plain'], androidRoot, buildEnv);
 } else {
   run('./gradlew', ['assembleRelease', '--no-daemon', '--console=plain'], androidRoot, buildEnv);
 }

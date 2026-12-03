@@ -88,7 +88,6 @@
   },
   "overrides": {
     "decode-uri-component": "0.5.1",
-    "tar": "8.1.1",
     "postcss": "8.5.23",
     "react-devtools-core": {
       "ws": "7.5.14"
