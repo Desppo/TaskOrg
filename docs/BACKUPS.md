@@ -6,6 +6,8 @@
 4. Instala la actualización sobre la aplicación existente. Conserva la copia externa y evita desinstalar la aplicación o borrar sus datos antes de comprobarla.
 5. Si necesitas recuperar los datos o cambiar de móvil, abre **Importar copia de seguridad**, selecciona el JSON y revisa el nombre, la fecha y los recuentos antes de confirmar.
 
+La misma copia sirve para pasar los datos entre el móvil y la versión de escritorio, en los dos sentidos. Consulta [TaskOrg en el ordenador](ESCRITORIO.md).
+
 La importación **sustituye** el contenido del dispositivo; no combina dos bases de datos. Exporta primero el contenido actual si quieres conservar ambas versiones. Una actualización normal de la misma aplicación debería mantener sus datos: restaurar la copia solo es necesario si faltan o cambias de dispositivo. La instalación nativa debe conservar el identificador de aplicación y la firma correspondiente; Expo Go y una aplicación independiente usan almacenamientos distintos.
 
 ## Qué incluye

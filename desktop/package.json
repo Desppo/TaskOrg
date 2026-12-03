@@ -1,0 +1,10 @@
+{
+  "name": "taskorg-desktop",
+  "productName": "TaskOrg",
+  "version": "0.5.0",
+  "description": "TaskOrg for Windows, macOS and Linux. Same planner and data format as the mobile app.",
+  "main": "main.cjs",
+  "private": true,
+  "author": "Desppo",
+  "license": "MIT"
+}

@@ -4,7 +4,7 @@
 
 # TaskOrg
 
-TaskOrg is a bilingual, local-first mobile planner for **Android and iPhone/iPad**, built for people who want structure without having to design a productivity system first. Capture thoughts immediately, turn them into tasks, focus on the current day, and close the loop with a guided daily review.
+TaskOrg is a bilingual, local-first planner for **Android, iPhone/iPad and Windows**, built for people who want structure without having to design a productivity system first. Capture thoughts immediately, turn them into tasks, focus on the current day, and close the loop with a guided daily review.
 
 [![Expo SDK 54](https://img.shields.io/badge/Expo-SDK%2054-000020?logo=expo)](https://expo.dev/)
 [![React Native](https://img.shields.io/badge/React%20Native-0.81-61DAFB?logo=react)](https://reactnative.dev/)
@@ -20,7 +20,8 @@ TaskOrg is a bilingual, local-first mobile planner for **Android and iPhone/iPad
 - Guided daily review: completed work, pending work, and free-form notes.
 - Archive with restoration support.
 - Spanish and English interfaces, plus system/light/dark themes.
-- JSON backup, restore, and double-confirmed data reset.
+- JSON backup, restore, and double-confirmed data reset. The same file moves data between phone and computer.
+- Desktop app for Windows with the same screens and data format as the mobile app.
 - Calendar-based date selection, keyboard-aware forms, and safe-area spacing on iPhone.
 - No registration, backend, analytics, or cloud dependency at runtime.
 
@@ -46,8 +47,10 @@ The app uses Expo Router for file-based navigation and keeps persistence behind 
 | `src/providers/` | Language, theme, and data-version state |
 | `src/i18n/` | Spanish and English copy |
 | `src/theme/` | Shared light and dark design tokens |
-| `scripts/` | Reliable LAN startup for Android/iPhone and local Android build automation |
-| `tests/` | Real SQLite migration, recurrence, and backup transfer checks |
+| `src/platform/` | Platform differences: backup files and dialogs on desktop, the desktop SQLite adapter |
+| `desktop/` | Electron main process, preload bridge and the SQLite host for the desktop app |
+| `scripts/` | Reliable LAN startup for Android/iPhone, local Android and desktop build automation |
+| `tests/` | Real SQLite migration, recurrence, backup transfer and desktop database checks |
 
 ## Run locally
 
@@ -82,7 +85,7 @@ npx expo-doctor
 npm audit --omit=dev --audit-level=high
 ```
 
-`npm run build` exports both iOS and Android JavaScript bundles. You can also use `npm run build:ios` or `npm run build:android`. These exports validate bundling; they do not produce a signed IPA/APK. The GitHub Actions workflow checks TypeScript, database behavior, Expo compatibility, and both bundles on every push and pull request.
+`npm run build` exports the iOS, Android and web (desktop) JavaScript bundles. You can also use `npm run build:ios`, `npm run build:android` or `npm run build:web`. These exports validate bundling; they do not produce a signed IPA/APK. The GitHub Actions workflow checks TypeScript, database behavior, Expo compatibility, and both bundles on every push and pull request.
 
 The dependency overrides keep Metro packages aligned on 0.83.8 and PostCSS on 8.5.23 for security fixes while retaining SDK 54. [Metro 0.83.8 replaces the affected image parser](https://github.com/react/metro/releases/tag/v0.83.8). Revisit these pins when upgrading Expo.
 
@@ -113,9 +116,20 @@ npm run build:apk:cloud  # internal distribution
 npm run build:aab        # Google Play bundle
 ```
 
+## Desktop app (Windows)
+
+The desktop app is the Expo web export of the same code, running inside Electron. Its database is a real SQLite file (`%APPDATA%\TaskOrg\taskorg.db`) managed by the Electron main process with Node's built-in `node:sqlite`, so the shared migrations, repositories and backup code run unchanged.
+
+```bash
+npm run desktop        # export the web bundle and open the app with Electron
+npm run build:desktop  # build releases/TaskOrg-<version>-windows-setup.exe
+```
+
+The installer is unsigned, so SmartScreen asks for confirmation on first run. Updates keep the existing data. To move data between phone and computer, export a backup on one device and import it on the other; see the [desktop guide in Spanish](docs/ESCRITORIO.md).
+
 ## Privacy and data ownership
 
-All user content is stored in SQLite on the device. TaskOrg does not require an account and does not transmit planner data to a server. Backups are only created when the user explicitly exports them through the system share sheet.
+All user content is stored in SQLite on the device or computer. TaskOrg does not require an account and does not transmit planner data to a server. Backups are only created when the user explicitly exports them through the system share sheet.
 
 **Settings → Backup → Export all my data** creates a JSON file with all planner tables, including notes, archived content, recurrence history, and language/theme preferences. Save it outside the app before updating or changing devices. Import shows the file's date and record counts before replacing local content. See the [backup and update guide](docs/BACKUPS.md) and the [usability review and improvements](docs/UX-REVIEW.md) (Spanish).
 
