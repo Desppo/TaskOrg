@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Card, EmptyState, IconButton, LoadingView, Screen, ScreenHeader, SectionHeader } from '@/components/ui';
-import { calendarRepository } from '@/data/repositories';
+import { DateField } from '@/components/date-field';
+import { ActionButton, AppInput, Card, EmptyState, IconButton, LoadingView, Screen, ScreenHeader, SectionHeader } from '@/components/ui';
+import { calendarRepository, eventRepository } from '@/data/repositories';
 import type { CalendarItem } from '@/data/types';
 import { useDataVersion } from '@/providers/data-version-provider';
 import { useLanguage } from '@/providers/language-provider';
@@ -13,11 +14,15 @@ import {
   dateKeysBetween,
   endOfWeek,
   fromDateKey,
+  isValidDateKey,
   monthCalendarRange,
   shiftMonth,
   startOfWeek,
   toDateKey,
 } from '@/utils/date';
+
+const EVENT_COLORS = ['#8B5CF6', '#6366F1', '#3B82F6', '#14B8A6', '#22C55E', '#F97316', '#EC4899', '#EF4444'] as const;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type CalendarMode = 'agenda' | 'week' | 'month';
 
@@ -26,12 +31,25 @@ export default function CalendarScreen() {
   const router = useRouter();
   const theme = useAppTheme();
   const { locale, t } = useLanguage();
-  const { version } = useDataVersion();
+  const { refresh, version } = useDataVersion();
   const [mode, setMode] = useState<CalendarMode>('agenda');
   const [anchor, setAnchor] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => toDateKey(new Date()));
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Event modal state
+  const [eventModalOpen, setEventModalOpen] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [eventTitle, setEventTitle] = useState('');
+  const [eventNotes, setEventNotes] = useState('');
+  const [eventDate, setEventDate] = useState(() => toDateKey(new Date()));
+  const [eventAllDay, setEventAllDay] = useState(false);
+  const [eventStartTime, setEventStartTime] = useState('09:00');
+  const [eventEndTime, setEventEndTime] = useState('10:00');
+  const [eventColor, setEventColor] = useState<string>(EVENT_COLORS[0]);
+  const [eventError, setEventError] = useState('');
+  const [savingEvent, setSavingEvent] = useState(false);
 
   const range = useMemo(() => {
     if (mode === 'week') return { start: startOfWeek(anchor), end: endOfWeek(anchor) };
@@ -79,9 +97,90 @@ export default function CalendarScreen() {
     setSelectedDate(toDateKey(next));
   }
 
+  function openNewEvent() {
+    setEditingEventId(null);
+    setEventTitle('');
+    setEventNotes('');
+    setEventDate(selectedDate);
+    setEventAllDay(false);
+    setEventStartTime('09:00');
+    setEventEndTime('10:00');
+    setEventColor(EVENT_COLORS[0]);
+    setEventError('');
+    setEventModalOpen(true);
+  }
+
+  async function openEditEvent(eventId: string) {
+    const existing = await eventRepository.getById(db, eventId);
+    if (!existing) return;
+    setEditingEventId(existing.id);
+    setEventTitle(existing.title);
+    setEventNotes(existing.description ?? '');
+    setEventDate(existing.date);
+    setEventAllDay(existing.allDay);
+    setEventStartTime(existing.startTime ?? '09:00');
+    setEventEndTime(existing.endTime ?? '10:00');
+    setEventColor(existing.color);
+    setEventError('');
+    setEventModalOpen(true);
+  }
+
+  async function saveEvent() {
+    if (!eventTitle.trim() || savingEvent) return;
+    if (!isValidDateKey(eventDate.trim())) {
+      setEventError(t('invalidDate'));
+      return;
+    }
+    if (!eventAllDay && (!TIME_RE.test(eventStartTime.trim()) || !TIME_RE.test(eventEndTime.trim()))) {
+      setEventError(t('eventInvalidTime'));
+      return;
+    }
+    setSavingEvent(true);
+    try {
+      const draft = {
+        title: eventTitle.trim(),
+        description: eventNotes.trim() || null,
+        date: eventDate.trim(),
+        startTime: eventAllDay ? null : eventStartTime.trim(),
+        endTime: eventAllDay ? null : eventEndTime.trim(),
+        allDay: eventAllDay,
+        color: eventColor,
+      };
+      if (editingEventId) await eventRepository.update(db, editingEventId, draft);
+      else await eventRepository.create(db, draft);
+      setEventModalOpen(false);
+      refresh();
+    } catch {
+      setEventError(t('errorGeneric'));
+    } finally {
+      setSavingEvent(false);
+    }
+  }
+
+  function confirmDeleteEvent() {
+    if (!editingEventId) return;
+    Alert.alert(t('delete'), t('eventDeleteConfirm'), [
+      { text: t('cancel'), style: 'cancel' },
+      {
+        text: t('delete'),
+        style: 'destructive',
+        onPress: () => {
+          void eventRepository.remove(db, editingEventId).then(() => {
+            setEventModalOpen(false);
+            refresh();
+          });
+        },
+      },
+    ]);
+  }
+
   return (
     <Screen>
-      <ScreenHeader subtitle={t('calendarSubtitle')} title={t('calendarTitle')} />
+      <ScreenHeader
+        action={<IconButton icon="add" label={t('newEvent')} onPress={openNewEvent} />}
+        subtitle={t('calendarSubtitle')}
+        title={t('calendarTitle')}
+      />
 
       <View style={[styles.modeSelector, { backgroundColor: theme.surfaceRaised, borderColor: theme.border }]}>
         <ModeButton active={mode === 'agenda'} label={t('calendarAgenda')} onPress={() => changeMode('agenda')} />
@@ -96,12 +195,18 @@ export default function CalendarScreen() {
       </View>
 
       {loading ? <LoadingView /> : mode === 'agenda' ? (
-        <AgendaView items={items} locale={locale} onOpenTask={(id) => router.push(`/task/${id}`)} />
+        <AgendaView
+          items={items}
+          locale={locale}
+          onOpenEvent={(id) => { void openEditEvent(id); }}
+          onOpenTask={(id) => router.push(`/task/${id}`)}
+        />
       ) : mode === 'week' ? (
         <WeekView
           end={range.end}
           itemsByDate={itemsByDate}
           locale={locale}
+          onOpenEvent={(id) => { void openEditEvent(id); }}
           onOpenTask={(id) => router.push(`/task/${id}`)}
           onSelect={setSelectedDate}
           selectedDate={selectedDate}
@@ -113,17 +218,85 @@ export default function CalendarScreen() {
           end={range.end}
           itemsByDate={itemsByDate}
           locale={locale}
+          onOpenEvent={(id) => { void openEditEvent(id); }}
           onOpenTask={(id) => router.push(`/task/${id}`)}
           onSelect={setSelectedDate}
           selectedDate={selectedDate}
           start={range.start}
         />
       )}
+
+      <Modal animationType="fade" onRequestClose={() => setEventModalOpen(false)} transparent visible={eventModalOpen}>
+        <View style={[styles.modalBackdrop, { backgroundColor: theme.scrim }]}>
+          <View style={[styles.modalSheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
+                {editingEventId ? t('editEvent') : t('newEvent')}
+              </Text>
+              <IconButton icon="close" label={t('cancel')} onPress={() => setEventModalOpen(false)} />
+            </View>
+
+            <AppInput
+              onChangeText={(value) => { setEventTitle(value); setEventError(''); }}
+              placeholder={t('eventTitlePlaceholder')}
+              value={eventTitle}
+            />
+            <DateField label={t('dueDate')} onChange={(value) => { setEventDate(value ?? ''); setEventError(''); }} value={eventDate} />
+
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: theme.text }]}>{t('eventAllDay')}</Text>
+              <Switch onValueChange={setEventAllDay} thumbColor="#FFFFFF" trackColor={{ false: theme.border, true: theme.accent }} value={eventAllDay} />
+            </View>
+
+            {!eventAllDay ? (
+              <View style={styles.timeRow}>
+                <View style={styles.flex}>
+                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>{t('eventStartTime')}</Text>
+                  <AppInput onChangeText={(v) => { setEventStartTime(v); setEventError(''); }} placeholder="09:00" value={eventStartTime} />
+                </View>
+                <View style={styles.flex}>
+                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>{t('eventEndTime')}</Text>
+                  <AppInput onChangeText={(v) => { setEventEndTime(v); setEventError(''); }} placeholder="10:00" value={eventEndTime} />
+                </View>
+              </View>
+            ) : null}
+
+            <AppInput
+              multiline
+              onChangeText={setEventNotes}
+              placeholder={t('eventNotesPlaceholder')}
+              style={styles.notesInput}
+              value={eventNotes}
+            />
+
+            <View style={styles.colorRow}>
+              {EVENT_COLORS.map((color) => (
+                <Pressable
+                  key={color}
+                  onPress={() => setEventColor(color)}
+                  style={[styles.colorSwatch, { backgroundColor: color, borderColor: eventColor === color ? theme.text : 'transparent' }]}
+                />
+              ))}
+            </View>
+
+            {eventError ? <Text style={[styles.errorText, { color: theme.danger }]}>{eventError}</Text> : null}
+
+            <View style={styles.modalActions}>
+              {editingEventId ? (
+                <ActionButton icon="trash-outline" kind="danger" label={t('delete')} onPress={confirmDeleteEvent} />
+              ) : null}
+              <View style={styles.flex}>
+                <ActionButton disabled={!eventTitle.trim() || savingEvent} label={t('save')} onPress={() => { void saveEvent(); }} />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </Screen>
   );
 }
 
-function AgendaView({ items, locale, onOpenTask }: { items: CalendarItem[]; locale: string; onOpenTask: (id: string) => void }) {
+function AgendaView({ items, locale, onOpenTask, onOpenEvent }: { items: CalendarItem[]; locale: string; onOpenTask: (id: string) => void; onOpenEvent: (id: string) => void }) {
   const { t } = useLanguage();
   const groups = useMemo(() => {
     const result = new Map<string, CalendarItem[]>();
@@ -136,14 +309,14 @@ function AgendaView({ items, locale, onOpenTask }: { items: CalendarItem[]; loca
       {groups.map(([date, dayItems]) => (
         <View key={date} style={styles.dayGroup}>
           <SectionHeader title={fromDateKey(date).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })} />
-          <DayItems items={dayItems} onOpenTask={onOpenTask} />
+          <DayItems items={dayItems} onOpenEvent={onOpenEvent} onOpenTask={onOpenTask} />
         </View>
       ))}
     </View>
   );
 }
 
-function WeekView({ start, end, selectedDate, itemsByDate, locale, onSelect, onOpenTask }: CalendarGridProps) {
+function WeekView({ start, end, selectedDate, itemsByDate, locale, onSelect, onOpenTask, onOpenEvent }: CalendarGridProps) {
   const theme = useAppTheme();
   const { t } = useLanguage();
   const days = dateKeysBetween(start, end);
@@ -164,12 +337,12 @@ function WeekView({ start, end, selectedDate, itemsByDate, locale, onSelect, onO
         })}
       </View>
       <SectionHeader count={selectedItems.length} title={fromDateKey(selectedDate).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })} />
-      {selectedItems.length === 0 ? <EmptyState text={t('calendarDayEmpty')} /> : <DayItems items={selectedItems} onOpenTask={onOpenTask} />}
+      {selectedItems.length === 0 ? <EmptyState text={t('calendarDayEmpty')} /> : <DayItems items={selectedItems} onOpenEvent={onOpenEvent} onOpenTask={onOpenTask} />}
     </View>
   );
 }
 
-function MonthView({ start, end, selectedDate, itemsByDate, locale, anchor, onSelect, onOpenTask }: CalendarGridProps & { anchor: Date }) {
+function MonthView({ start, end, selectedDate, itemsByDate, locale, anchor, onSelect, onOpenTask, onOpenEvent }: CalendarGridProps & { anchor: Date }) {
   const theme = useAppTheme();
   const { t } = useLanguage();
   const days = dateKeysBetween(start, end);
@@ -194,7 +367,7 @@ function MonthView({ start, end, selectedDate, itemsByDate, locale, anchor, onSe
         })}
       </View>
       <SectionHeader count={selectedItems.length} title={fromDateKey(selectedDate).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })} />
-      {selectedItems.length === 0 ? <EmptyState text={t('calendarDayEmpty')} /> : <DayItems items={selectedItems} onOpenTask={onOpenTask} />}
+      {selectedItems.length === 0 ? <EmptyState text={t('calendarDayEmpty')} /> : <DayItems items={selectedItems} onOpenEvent={onOpenEvent} onOpenTask={onOpenTask} />}
     </View>
   );
 }
@@ -207,19 +380,31 @@ interface CalendarGridProps {
   locale: string;
   onSelect: (date: string) => void;
   onOpenTask: (id: string) => void;
+  onOpenEvent: (id: string) => void;
 }
 
 function DayDots({ count, active }: { count: number; active: boolean }) {
   return <>{Array.from({ length: Math.min(count, 3) }, (_, index) => <View key={index} style={[styles.dot, { backgroundColor: active ? '#FFFFFF' : '#6D5EF7' }]} />)}</>;
 }
 
-function DayItems({ items, onOpenTask }: { items: CalendarItem[]; onOpenTask: (id: string) => void }) {
+function formatEventTime(item: CalendarItem, allDayLabel: string): string {
+  if (item.allDay) return allDayLabel;
+  const start = item.startAt?.slice(11, 16);
+  const end = item.endAt?.slice(11, 16);
+  if (start && end && start !== end) return `${start}–${end}`;
+  return start ?? allDayLabel;
+}
+
+function DayItems({ items, onOpenTask, onOpenEvent }: { items: CalendarItem[]; onOpenTask: (id: string) => void; onOpenEvent: (id: string) => void }) {
   const theme = useAppTheme();
   const { t } = useLanguage();
   return (
     <View style={styles.itemList}>
       {items.map((item) => (
-        <Pressable disabled={item.kind !== 'task'} key={`${item.kind}-${item.id}`} onPress={() => onOpenTask(item.id)}>
+        <Pressable
+          key={`${item.kind}-${item.id}`}
+          onPress={() => (item.kind === 'task' ? onOpenTask(item.id) : onOpenEvent(item.id))}
+        >
           <Card style={styles.calendarCard}>
             <View style={[styles.marker, { backgroundColor: item.color }]} />
             <View style={[styles.itemIcon, { backgroundColor: `${item.color}20` }]}>
@@ -227,8 +412,11 @@ function DayItems({ items, onOpenTask }: { items: CalendarItem[]; onOpenTask: (i
             </View>
             <View style={styles.flex}>
               <Text style={[styles.itemTitle, item.completed && styles.completed, { color: item.completed ? theme.textMuted : theme.text }]}>{item.title}</Text>
-              <Text style={[styles.kind, { color: theme.textMuted }]}>{item.kind === 'task' ? t('task') : t('event')}</Text>
+              <Text style={[styles.kind, { color: theme.textMuted }]}>
+                {item.kind === 'task' ? t('task') : `${t('eventKind')} · ${formatEventTime(item, t('eventAllDay'))}`}
+              </Text>
             </View>
+            <Ionicons color={theme.border} name="chevron-forward" size={16} />
           </Card>
         </Pressable>
       ))}
@@ -273,4 +461,17 @@ const styles = StyleSheet.create({
   itemTitle: { fontSize: 15, fontWeight: '700' },
   completed: { textDecorationLine: 'line-through' },
   kind: { fontSize: 11, marginTop: 3 },
+  modalBackdrop: { flex: 1, justifyContent: 'center', padding: 18 },
+  modalSheet: { borderRadius: 24, borderWidth: 1, padding: 18, gap: 12, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  modalTitle: { fontSize: 18, fontWeight: '800' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  switchLabel: { fontSize: 14, fontWeight: '700' },
+  timeRow: { flexDirection: 'row', gap: 10 },
+  fieldLabel: { fontSize: 11, fontWeight: '700', marginBottom: 4 },
+  notesInput: { minHeight: 72, textAlignVertical: 'top' },
+  colorRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', paddingVertical: 4 },
+  colorSwatch: { width: 26, height: 26, borderRadius: 13, borderWidth: 2 },
+  errorText: { fontSize: 12, fontWeight: '600' },
+  modalActions: { flexDirection: 'row', gap: 10, alignItems: 'center', marginTop: 4 },
 });

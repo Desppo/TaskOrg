@@ -37,6 +37,8 @@ interface TaskRow {
   project_id: string | null;
   column_id: string | null;
   milestone_id: string | null;
+  estimated_minutes: number | null;
+  focused_minutes: number;
   created_at: string;
   updated_at: string;
 }
@@ -80,6 +82,8 @@ function mapTask(row: TaskRow): TaskItem {
     projectId: row.project_id,
     columnId: row.column_id,
     milestoneId: row.milestone_id,
+    estimatedMinutes: row.estimated_minutes ?? null,
+    focusedMinutes: row.focused_minutes ?? 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -87,7 +91,7 @@ function mapTask(row: TaskRow): TaskItem {
 
 const TASK_SELECT = `
   SELECT id, title, notes, due_date, priority, status, completed_on,
-         project_id, column_id, milestone_id, created_at, updated_at
+         project_id, column_id, milestone_id, estimated_minutes, focused_minutes, created_at, updated_at
   FROM tasks
 `;
 
@@ -155,8 +159,8 @@ export const inboxRepository = {
       const timestamp = now();
       await transaction.runAsync(
         `INSERT INTO tasks
-          (id, area_id, project_id, column_id, milestone_id, title, notes, due_date, priority, status, completed_on, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (id, area_id, project_id, column_id, milestone_id, title, notes, due_date, priority, status, completed_on, estimated_minutes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         taskId,
         GENERAL_AREA_ID,
         draft.projectId,
@@ -168,6 +172,7 @@ export const inboxRepository = {
         draft.priority,
         status,
         completedOn,
+        draft.estimatedMinutes ?? null,
         timestamp,
         timestamp,
       );
@@ -287,7 +292,7 @@ export const taskRepository = {
     await db.runAsync(
       `UPDATE tasks
        SET title = ?, notes = ?, due_date = ?, priority = ?, project_id = ?, column_id = ?, milestone_id = ?,
-           status = ?, completed_on = ?, updated_at = ?
+           estimated_minutes = ?, status = ?, completed_on = ?, updated_at = ?
        WHERE id = ? AND deleted_at IS NULL`,
       draft.title.trim(),
       draft.notes,
@@ -296,8 +301,20 @@ export const taskRepository = {
       draft.projectId,
       draft.columnId,
       draft.milestoneId,
+      draft.estimatedMinutes ?? null,
       status,
       completedOn,
+      now(),
+      id,
+    );
+  },
+
+  async addFocusedMinutes(db: SQLiteDatabase, id: string, minutes: number): Promise<void> {
+    const clean = Math.max(0, Math.round(minutes));
+    if (clean === 0) return;
+    await db.runAsync(
+      'UPDATE tasks SET focused_minutes = focused_minutes + ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+      clean,
       now(),
       id,
     );
@@ -324,7 +341,8 @@ export const taskRepository = {
   async listArchived(db: SQLiteDatabase): Promise<ArchivedTask[]> {
     const rows = await db.getAllAsync<TaskRow & { project_name: string | null }>(
       `SELECT t.id, t.title, t.notes, t.due_date, t.priority, t.status, t.completed_on,
-              t.project_id, t.column_id, t.created_at, t.updated_at, p.name AS project_name
+              t.project_id, t.column_id, t.milestone_id, t.estimated_minutes, t.focused_minutes,
+              t.created_at, t.updated_at, p.name AS project_name
        FROM tasks t
        LEFT JOIN projects p ON p.id = t.project_id
        WHERE t.deleted_at IS NULL AND t.status = 'ARCHIVED'
@@ -649,15 +667,42 @@ export const calendarRepository = {
       startDate,
       endDate,
     );
-    const events = await db.getAllAsync<CalendarItem>(
-      `SELECT id, 'event' AS kind, title, substr(start_at, 1, 10) AS date,
-              0 AS completed, color
+    const events = await db.getAllAsync<{
+      id: string;
+      title: string;
+      date: string;
+      color: string;
+      start_at: string;
+      end_at: string;
+      all_day: number;
+      description: string | null;
+    }>(
+      `SELECT id, title, substr(start_at, 1, 10) AS date, color, start_at, end_at, all_day, description
        FROM events
-       WHERE deleted_at IS NULL AND substr(start_at, 1, 10) BETWEEN ? AND ?`,
+       WHERE deleted_at IS NULL AND substr(start_at, 1, 10) BETWEEN ? AND ?
+       ORDER BY start_at ASC`,
       startDate,
       endDate,
     );
-    return [...tasks, ...events].sort((left, right) => left.date.localeCompare(right.date));
+    const mappedTasks: CalendarItem[] = tasks.map((item) => ({ ...item, completed: Boolean(item.completed) }));
+    const mappedEvents: CalendarItem[] = events.map((ev) => ({
+      id: ev.id,
+      kind: 'event',
+      title: ev.title,
+      date: ev.date,
+      completed: false,
+      color: ev.color,
+      startAt: ev.start_at,
+      endAt: ev.end_at,
+      allDay: ev.all_day === 1,
+      description: ev.description,
+    }));
+    return [...mappedTasks, ...mappedEvents].sort((left, right) => {
+      const dateCmp = left.date.localeCompare(right.date);
+      if (dateCmp !== 0) return dateCmp;
+      if (left.kind !== right.kind) return left.kind === 'event' ? -1 : 1;
+      return (left.startAt ?? '').localeCompare(right.startAt ?? '');
+    });
   },
 
   async listMonth(db: SQLiteDatabase, month: string): Promise<CalendarItem[]> {
@@ -669,14 +714,36 @@ export const calendarRepository = {
        WHERE deleted_at IS NULL AND status != 'ARCHIVED' AND due_date LIKE ?`,
       `${month}%`,
     );
-    const events = await db.getAllAsync<CalendarItem>(
-      `SELECT id, 'event' AS kind, title, substr(start_at, 1, 10) AS date,
-              0 AS completed, color
+    const events = await db.getAllAsync<{
+      id: string;
+      title: string;
+      date: string;
+      color: string;
+      start_at: string;
+      end_at: string;
+      all_day: number;
+      description: string | null;
+    }>(
+      `SELECT id, title, substr(start_at, 1, 10) AS date, color, start_at, end_at, all_day, description
        FROM events
-       WHERE deleted_at IS NULL AND start_at LIKE ?`,
+       WHERE deleted_at IS NULL AND start_at LIKE ?
+       ORDER BY start_at ASC`,
       `${month}%`,
     );
-    return [...tasks, ...events].sort((left, right) => left.date.localeCompare(right.date));
+    const mappedTasks: CalendarItem[] = tasks.map((item) => ({ ...item, completed: Boolean(item.completed) }));
+    const mappedEvents: CalendarItem[] = events.map((ev) => ({
+      id: ev.id,
+      kind: 'event',
+      title: ev.title,
+      date: ev.date,
+      completed: false,
+      color: ev.color,
+      startAt: ev.start_at,
+      endAt: ev.end_at,
+      allDay: ev.all_day === 1,
+      description: ev.description,
+    }));
+    return [...mappedTasks, ...mappedEvents].sort((left, right) => left.date.localeCompare(right.date));
   },
 };
 
@@ -992,3 +1059,11 @@ export const recurrenceRepository = {
     );
   },
 };
+
+export {
+  eventRepository,
+  searchRepository,
+  statsRepository,
+  subtaskRepository,
+  tagRepository,
+} from './productivity-repositories';

@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 export const DATABASE_NAME = 'taskorg.db';
 export const GENERAL_AREA_ID = '00000000-0000-4000-8000-000000000001';
 
-export const DATABASE_VERSION = 4;
+export const DATABASE_VERSION = 5;
 
 export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -195,6 +195,45 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
       await transaction.execAsync('PRAGMA user_version = 4');
     });
     currentVersion = 4;
+  }
+
+  if (currentVersion === 4) {
+    await db.withExclusiveTransactionAsync(async (transaction) => {
+      await transaction.execAsync(`
+        CREATE TABLE task_subtasks (
+          id TEXT PRIMARY KEY NOT NULL,
+          task_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          completed INTEGER NOT NULL DEFAULT 0,
+          position INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+        );
+        CREATE INDEX idx_subtasks_task ON task_subtasks(task_id, position);
+
+        CREATE TABLE tags (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          color TEXT NOT NULL DEFAULT '#6366F1',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE task_tags (
+          task_id TEXT NOT NULL,
+          tag_id TEXT NOT NULL,
+          PRIMARY KEY (task_id, tag_id),
+          FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+          FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+        );
+        CREATE INDEX idx_task_tags_tag ON task_tags(tag_id);
+      `);
+      await transaction.runAsync('ALTER TABLE tasks ADD COLUMN estimated_minutes INTEGER');
+      await transaction.runAsync('ALTER TABLE tasks ADD COLUMN focused_minutes INTEGER NOT NULL DEFAULT 0');
+      await transaction.execAsync('PRAGMA user_version = 5');
+    });
+    currentVersion = 5;
   }
 
   if (currentVersion !== DATABASE_VERSION) {
