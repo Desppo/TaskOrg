@@ -21,6 +21,7 @@ import {
   LoadingView,
   Screen,
 } from "@/components/ui";
+import { PROJECT_COLORS, PROJECT_ICONS } from "@/constants/palettes";
 import { ProgressBar } from "@/components/projects/progress-bar";
 import { milestoneRepository, projectRepository, taskRepository } from "@/data/repositories";
 import { flushPendingWrites, queueWrite } from "@/data/pending-writes";
@@ -30,20 +31,6 @@ import { useLanguage } from "@/providers/language-provider";
 import { useAppTheme } from "@/theme/theme";
 import { toDateKey } from "@/utils/date";
 import type { SQLiteDatabase } from "expo-sqlite";
-
-const PROJECT_COLORS = [
-  "#6366F1", "#8B5CF6", "#EC4899", "#EF4444",
-  "#F97316", "#D97706", "#22C55E", "#14B8A6",
-  "#06B6D4", "#3B82F6", "#64748B", "#E879F9",
-] as const;
-
-const PROJECT_ICONS = [
-  "folder", "rocket", "code-slash", "heart",
-  "star", "briefcase", "school", "fitness",
-  "home", "planet", "leaf", "musical-notes",
-  "camera", "car", "build", "cube",
-  "diamond", "flash", "flag", "gift",
-] as const;
 
 type ProjectTab = "kanban" | "list" | "milestones" | "notes";
 
@@ -272,7 +259,7 @@ export default function ProjectDetailScreen() {
 
       <View style={styles.projectHeader}>
         <View style={[styles.projectIconWrap, { backgroundColor: `${project.color}20` }]}>
-          <Ionicons color={project.color} name={project.icon as any} size={26} />
+          <Ionicons color={project.color} name={project.icon as keyof typeof Ionicons.glyphMap} size={26} />
         </View>
         <View style={styles.flex}>
           <Text numberOfLines={1} style={[styles.projectTitle, { color: theme.text }]}>{project.name}</Text>

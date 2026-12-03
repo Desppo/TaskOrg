@@ -3,6 +3,7 @@ import { Alert, Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-n
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { EVENT_COLORS } from '@/constants/palettes';
 import { DateField } from '@/components/date-field';
 import { ActionButton, AppInput, Card, EmptyState, IconButton, LoadingView, Screen, ScreenHeader, SectionHeader } from '@/components/ui';
 import { calendarRepository, eventRepository } from '@/data/repositories';
@@ -21,7 +22,6 @@ import {
   toDateKey,
 } from '@/utils/date';
 
-const EVENT_COLORS = ['#8B5CF6', '#6366F1', '#3B82F6', '#14B8A6', '#22C55E', '#F97316', '#EC4899', '#EF4444'] as const;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type CalendarMode = 'agenda' | 'week' | 'month';

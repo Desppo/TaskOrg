@@ -1,15 +1,31 @@
 {
   "name": "taskorg-mobile",
-  "version": "0.5.0",
-  "description": "A bilingual, local-first personal organization app built with Expo, React Native, TypeScript, and SQLite.",
+  "version": "1.0.0",
+  "description": "A bilingual, local-first personal planner for Android, iOS and Windows with SQLite, Kanban projects, focus timer, and optional AI planning.",
   "private": true,
   "license": "MIT",
+  "homepage": "https://github.com/Desppo/TaskOrg#readme",
+  "bugs": {
+    "url": "https://github.com/Desppo/TaskOrg/issues"
+  },
+  "keywords": [
+    "task-manager",
+    "productivity",
+    "local-first",
+    "expo",
+    "react-native",
+    "electron",
+    "sqlite",
+    "kanban",
+    "ai-planner",
+    "ollama"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Desppo/TaskOrg.git"
   },
   "engines": {
-    "node": ">=20",
+    "node": ">=22.13.0",
     "npm": ">=9"
   },
   "main": "expo-router/entry",
@@ -71,8 +87,16 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
+    "decode-uri-component": "0.5.1",
+    "tar": "8.1.1",
     "postcss": "8.5.23",
-    "metro": "0.83.8",
+    "react-devtools-core": {
+      "ws": "7.5.14"
+    },
+    "metro": {
+      ".": "0.83.8",
+      "ws": "7.5.14"
+    },
     "metro-babel-transformer": "0.83.8",
     "metro-cache": "0.83.8",
     "metro-cache-key": "0.83.8",

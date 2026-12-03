@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { buildSubtaskBreakdownPrompt } from '@/ai/prompts';
 import { validateSubtaskBreakdown } from '@/ai/validator';
+import { TAG_COLORS } from '@/constants/palettes';
 import { TaskFormFields } from '@/components/task-form-fields';
 import { ActionButton, AppInput, BackButton, Card, IconButton, LoadingView, Screen, ScreenHeader, SectionHeader } from '@/components/ui';
 import { projectRepository, recurrenceRepository, subtaskRepository, tagRepository, taskRepository } from '@/data/repositories';
@@ -16,7 +17,6 @@ import { useAppTheme } from '@/theme/theme';
 import { isValidDateKey, toDateKey } from '@/utils/date';
 import { recurrenceEndDate } from '@/utils/recurrence';
 
-const TAG_COLORS = ['#6366F1', '#8B5CF6', '#EC4899', '#F97316', '#22C55E', '#14B8A6', '#3B82F6', '#EF4444'] as const;
 const ESTIMATE_PRESETS = [15, 30, 45, 60] as const;
 
 export default function TaskEditorScreen() {

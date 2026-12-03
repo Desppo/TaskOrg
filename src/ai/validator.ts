@@ -1,3 +1,4 @@
+import { PROJECT_COLORS, PROJECT_ICONS } from '../constants/palettes';
 import type { Priority, RecurrenceDraft, RecurrenceFrequency } from '../data/types';
 import { isValidDateKey } from '../utils/date';
 import { recurrenceEndDate } from '../utils/recurrence';
@@ -12,19 +13,8 @@ import type {
   AISubtaskBreakdown,
 } from './types';
 
-export const ALLOWED_PROJECT_COLORS = [
-  '#6366F1', '#8B5CF6', '#EC4899', '#EF4444',
-  '#F97316', '#D97706', '#22C55E', '#14B8A6',
-  '#06B6D4', '#3B82F6', '#64748B', '#E879F9',
-] as const;
-
-export const ALLOWED_PROJECT_ICONS = [
-  'folder', 'rocket', 'code-slash', 'heart',
-  'star', 'briefcase', 'school', 'fitness',
-  'home', 'planet', 'leaf', 'musical-notes',
-  'camera', 'car', 'build', 'cube',
-  'diamond', 'flash', 'flag', 'gift',
-] as const;
+export const ALLOWED_PROJECT_COLORS = PROJECT_COLORS;
+export const ALLOWED_PROJECT_ICONS = PROJECT_ICONS;
 
 const MAX_COLUMNS = 8;
 const MAX_MILESTONES = 15;

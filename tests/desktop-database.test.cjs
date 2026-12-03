@@ -8,7 +8,7 @@ const { createDatabaseHost } = require('../desktop/database.cjs');
 const { createDesktopDatabase } = loadTypeScript('src/platform/desktop/sqlite-adapter.ts');
 const { migrateDatabase, DATABASE_NAME, DATABASE_VERSION } = loadTypeScript('src/data/database.ts');
 const { createBackup, restoreBackup } = loadTypeScript('src/data/data-management.ts');
-const { inboxRepository, projectRepository, taskRepository, recurrenceRepository } = loadTypeScript('src/data/repositories.ts');
+const { inboxRepository, projectRepository, taskRepository, recurrenceRepository, subtaskRepository, tagRepository } = loadTypeScript('src/data/repositories.ts');
 
 // Mirrors desktop/main.cjs + preload.cjs: every call crosses an async boundary and
 // its result is structured-cloned, exactly like Electron IPC.
@@ -45,6 +45,10 @@ async function seed(db) {
   await inboxRepository.create(db, 'Anotación con ñ y "comillas"');
   await projectRepository.create(db, 'Proyecto compartido', ['Ideas', 'Hecho'], { color: '#2DBE8C', icon: 'rocket' });
   const [task] = await taskRepository.listToday(db, '2026-11-24');
+  await taskRepository.addFocusedMinutes(db, task.id, 25);
+  await subtaskRepository.create(db, task.id, 'Comprobar backup v5');
+  const tag = await tagRepository.create(db, 'desktop', '#6366F1');
+  await tagRepository.setTaskTags(db, task.id, [tag.id]);
   await recurrenceRepository.saveRule(db, task.id, {
     frequency: 'WEEKLY', intervalValue: 1, daysOfWeek: [1, 5], endDate: null, endType: 'duration', endValue: '4',
   }, '2026-11-24');
