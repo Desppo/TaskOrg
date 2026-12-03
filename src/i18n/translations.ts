@@ -412,6 +412,18 @@ export const es = {
   aiReviewPrioritiesTitle: 'Prioridades recomendadas',
   aiReviewInsertNotes: 'Usar en notas',
   aiReviewInsertPending: 'Añadir a pendientes',
+  // Templates & Desktop shortcuts
+  duplicateAsTemplate: 'Duplicar como plantilla',
+  duplicateTemplateHint: 'Clona columnas, hitos, tareas, subtareas y etiquetas reiniciando el progreso.',
+  duplicateNewName: 'Nombre del nuevo proyecto',
+  duplicateShiftDays: 'Desplazar fechas (días)',
+  duplicateAction: 'Crear copia',
+  desktopShortcutsTitle: 'Atajos de teclado',
+  shortcutSearch: 'Búsqueda global',
+  shortcutCapture: 'Ir a Bandeja / captura',
+  shortcutAI: 'Abrir Planificador IA',
+  shortcutTabs: 'Cambiar pestañas (1–5)',
+  shortcutBack: 'Volver atrás',
 } as const;
 
 export type TranslationKey = keyof typeof es;
@@ -830,4 +842,16 @@ export const en: Record<TranslationKey, string> = {
   aiReviewPrioritiesTitle: 'Recommended priorities',
   aiReviewInsertNotes: 'Use in notes',
   aiReviewInsertPending: 'Add to pending',
+  // Templates & Desktop shortcuts
+  duplicateAsTemplate: 'Duplicate as template',
+  duplicateTemplateHint: 'Clones columns, milestones, tasks, subtasks and tags with fresh open status.',
+  duplicateNewName: 'New project name',
+  duplicateShiftDays: 'Shift dates (days)',
+  duplicateAction: 'Create copy',
+  desktopShortcutsTitle: 'Keyboard shortcuts',
+  shortcutSearch: 'Global search',
+  shortcutCapture: 'Open Inbox / capture',
+  shortcutAI: 'Open AI Planner',
+  shortcutTabs: 'Switch tabs (1–5)',
+  shortcutBack: 'Go back',
 };

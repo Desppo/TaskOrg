@@ -6,6 +6,7 @@ const {
   calendarRepository,
   eventRepository,
   inboxRepository,
+  milestoneRepository,
   projectRepository,
   searchRepository,
   statsRepository,
@@ -203,4 +204,69 @@ test('weekly stats calculate completions, streak, focused minutes and project pr
   assert.equal(stats.projects.length, 1);
   assert.equal(stats.projects[0].completedTasks, 1);
   assert.equal(stats.projects[0].totalTasks, 2);
+});
+
+test('projectRepository.duplicateAsTemplate clones columns, milestones, tasks, subtasks and tags cleanly', async (t) => {
+  const db = await setup(t);
+  await projectRepository.create(db, 'Release Checklist', ['Backlog', 'Done'], { color: '#14B8A6', icon: 'rocket' });
+  const [source] = await projectRepository.list(db);
+  await projectRepository.updateMetadata(db, source.id, { description: 'Standard launch playbook' });
+  await milestoneRepository.create(db, source.id, 'Go live', '2026-12-10');
+  const [milestone] = await milestoneRepository.list(db, source.id);
+  await milestoneRepository.toggle(db, milestone.id);
+
+  const detail = await projectRepository.getById(db, source.id);
+  await projectRepository.createTask(db, source.id, detail.columns[0].id, 'Tag release');
+  const [task] = (await projectRepository.getById(db, source.id)).allTasks;
+  await taskRepository.update(
+    db,
+    task.id,
+    {
+      title: 'Tag release',
+      notes: 'Update changelog',
+      dueDate: '2026-12-08',
+      priority: 3,
+      projectId: source.id,
+      columnId: detail.columns[1].id,
+      milestoneId: milestone.id,
+      estimatedMinutes: 20,
+    },
+    'DONE',
+    '2026-12-03',
+  );
+  await taskRepository.addFocusedMinutes(db, task.id, 15);
+  const sub = await subtaskRepository.create(db, task.id, 'Run smoke tests');
+  await subtaskRepository.toggle(db, sub.id);
+  const tag = await tagRepository.create(db, 'release', '#14B8A6');
+  await tagRepository.setTaskTags(db, task.id, [tag.id]);
+
+  const clonedId = await projectRepository.duplicateAsTemplate(db, source.id, 'Release Q1', 7);
+  const cloned = await projectRepository.getById(db, clonedId);
+  assert.equal(cloned.name, 'Release Q1');
+  assert.equal(cloned.description, 'Standard launch playbook');
+  assert.equal(cloned.color, '#14B8A6');
+  assert.equal(cloned.icon, 'rocket');
+  assert.equal(cloned.columns.length, 2);
+  assert.equal(cloned.allTasks.length, 1);
+
+  const clonedTask = cloned.allTasks[0];
+  assert.equal(clonedTask.status, 'OPEN');
+  assert.equal(clonedTask.columnId, cloned.columns[0].id);
+  assert.equal(clonedTask.dueDate, '2026-12-15');
+  assert.equal(clonedTask.focusedMinutes, 0);
+  assert.equal(clonedTask.estimatedMinutes, 20);
+
+  const clonedMilestones = await milestoneRepository.list(db, clonedId);
+  assert.equal(clonedMilestones.length, 1);
+  assert.equal(clonedMilestones[0].completed, false);
+  assert.equal(clonedMilestones[0].targetDate, '2026-12-17');
+  assert.equal(clonedTask.milestoneId, clonedMilestones[0].id);
+
+  const clonedSubs = await subtaskRepository.listByTask(db, clonedTask.id);
+  assert.equal(clonedSubs.length, 1);
+  assert.equal(clonedSubs[0].completed, false);
+
+  const clonedTags = await tagRepository.listForTask(db, clonedTask.id);
+  assert.equal(clonedTags.length, 1);
+  assert.equal(clonedTags[0].id, tag.id);
 });

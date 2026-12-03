@@ -380,6 +380,28 @@ export default function SettingsScreen() {
         </Card>
       </View>
 
+      {Platform.OS === 'web' ? (
+        <View style={styles.section}>
+          <SectionHeader title={t('desktopShortcutsTitle')} />
+          <Card style={styles.preferenceCard}>
+            {[
+              ['Ctrl + K', t('shortcutSearch')],
+              ['Ctrl + N', t('shortcutCapture')],
+              ['Ctrl + Shift + A', t('shortcutAI')],
+              ['Ctrl + 1..5', t('shortcutTabs')],
+              ['Esc', t('shortcutBack')],
+            ].map(([keys, label]) => (
+              <View key={keys} style={styles.shortcutRow}>
+                <Text style={[styles.shortcutLabel, { color: theme.textSecondary }]}>{label}</Text>
+                <View style={[styles.shortcutBadge, { backgroundColor: theme.surfaceRaised, borderColor: theme.border }]}>
+                  <Text style={[styles.shortcutKeys, { color: theme.accentSoft }]}>{keys}</Text>
+                </View>
+              </View>
+            ))}
+          </Card>
+        </View>
+      ) : null}
+
       <View style={styles.section}>
         <SectionHeader title={t('about')} />
         <Card style={styles.aboutCard}>
@@ -482,4 +504,8 @@ const styles = StyleSheet.create({
   aiStatusText: { fontSize: 12, fontWeight: '700', lineHeight: 18 },
   aiPrivacyBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, borderRadius: 14, padding: 11 },
   aiPrivacyText: { flex: 1, fontSize: 11, lineHeight: 17 },
+  shortcutRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  shortcutLabel: { fontSize: 13, fontWeight: '600' },
+  shortcutBadge: { borderRadius: 8, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 3 },
+  shortcutKeys: { fontSize: 11, fontWeight: '800' },
 });

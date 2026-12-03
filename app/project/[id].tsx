@@ -144,6 +144,10 @@ export default function ProjectDetailScreen() {
   const [taskTitle, setTaskTitle] = useState("");
   const [sortBy, setSortBy] = useState<"priority" | "date">("priority");
   const [showCustomize, setShowCustomize] = useState(false);
+  const [showDuplicate, setShowDuplicate] = useState(false);
+  const [duplicateName, setDuplicateName] = useState("");
+  const [duplicateShift, setDuplicateShift] = useState("0");
+  const [duplicating, setDuplicating] = useState(false);
   const [notesText, setNotesText] = useState("");
   const [notesDirty, setNotesDirty] = useState(false);
   const [notesError, setNotesError] = useState(false);
@@ -210,6 +214,34 @@ export default function ProjectDetailScreen() {
     refresh();
   }
 
+  function openDuplicateModal() {
+    if (!project) return;
+    setDuplicateName(`${project.name} (2)`);
+    setDuplicateShift("0");
+    setShowDuplicate(true);
+  }
+
+  async function handleDuplicateProject() {
+    if (!project || !duplicateName.trim() || duplicating) return;
+    setDuplicating(true);
+    try {
+      const shift = Number.parseInt(duplicateShift.trim(), 10);
+      const newId = await projectRepository.duplicateAsTemplate(
+        db,
+        project.id,
+        duplicateName,
+        Number.isFinite(shift) ? shift : 0,
+      );
+      setShowDuplicate(false);
+      refresh();
+      router.replace(`/project/${newId}`);
+    } catch {
+      Alert.alert(t("duplicateAsTemplate"), t("errorGeneric"));
+    } finally {
+      setDuplicating(false);
+    }
+  }
+
   const sortedTasks = useMemo(() => {
     if (!project) return [];
     const tasks = [...project.allTasks];
@@ -248,7 +280,10 @@ export default function ProjectDetailScreen() {
             <ProgressBar color={project.color} completed={doneTasks} total={project.allTasks.length} height={4} />
           )}
         </View>
-        <Pressable onPress={() => setShowCustomize(true)} style={[styles.settingsBtn, { backgroundColor: theme.surfaceRaised }]}>
+        <Pressable accessibilityLabel={t("duplicateAsTemplate")} onPress={openDuplicateModal} style={[styles.settingsBtn, { backgroundColor: theme.surfaceRaised }]}>
+          <Ionicons color={theme.textMuted} name="copy-outline" size={18} />
+        </Pressable>
+        <Pressable accessibilityLabel={t("customizeProject")} onPress={() => setShowCustomize(true)} style={[styles.settingsBtn, { backgroundColor: theme.surfaceRaised }]}>
           <Ionicons color={theme.textMuted} name="color-palette-outline" size={19} />
         </Pressable>
       </View>
@@ -387,6 +422,43 @@ export default function ProjectDetailScreen() {
       )}
 
       <CustomizeModal visible={showCustomize} color={project.color} icon={project.icon} onClose={() => setShowCustomize(false)} onSave={(c, ic) => void handleSaveCustomize(c, ic)} />
+
+      <Modal animationType="fade" onRequestClose={() => setShowDuplicate(false)} transparent visible={showDuplicate}>
+        <Pressable onPress={() => setShowDuplicate(false)} style={[styles.modalScrim, { backgroundColor: theme.scrim }]}>
+          <Pressable style={[styles.modalSheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={styles.sheetHandle} />
+            <Text style={[styles.sheetTitle, { color: theme.text }]}>{t("duplicateAsTemplate")}</Text>
+            <Text style={[styles.emptyText, { color: theme.textMuted, textAlign: "left", marginBottom: 10 }]}>{t("duplicateTemplateHint")}</Text>
+            <Text style={[styles.sheetSection, { color: theme.textMuted }]}>{t("duplicateNewName")}</Text>
+            <AppInput onChangeText={setDuplicateName} value={duplicateName} />
+            <Text style={[styles.sheetSection, { color: theme.textMuted, marginTop: 12 }]}>{t("duplicateShiftDays")}</Text>
+            <View style={styles.sortRow}>
+              {(["0", "7", "14", "30"] as const).map((days) => (
+                <Pressable
+                  key={days}
+                  onPress={() => setDuplicateShift(days)}
+                  style={[
+                    styles.sortChip,
+                    {
+                      backgroundColor: duplicateShift === days ? `${project.color}22` : theme.surfaceRaised,
+                      borderColor: duplicateShift === days ? project.color : "transparent",
+                      borderWidth: 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.sortChipText, { color: duplicateShift === days ? project.color : theme.textMuted }]}>
+                    {days === "0" ? "0" : `+${days}d`}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <AppInput keyboardType="number-pad" onChangeText={(v) => setDuplicateShift(v.replace(/[^0-9-]/g, ""))} value={duplicateShift} />
+            <View style={{ marginTop: 14 }}>
+              <ActionButton disabled={!duplicateName.trim() || duplicating} icon="copy-outline" label={t("duplicateAction")} onPress={() => void handleDuplicateProject()} />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {activeMilestone && (
         <MilestoneTasksModal

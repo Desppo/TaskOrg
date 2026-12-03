@@ -596,6 +596,144 @@ export const projectRepository = {
       taskId,
     );
   },
+
+  async duplicateAsTemplate(
+    db: SQLiteDatabase,
+    sourceProjectId: string,
+    newName: string,
+    shiftDays = 0,
+  ): Promise<string> {
+    const cleanName = newName.trim();
+    if (!cleanName) throw new Error('Project name cannot be empty.');
+    const delta = Number.isFinite(shiftDays) ? Math.round(shiftDays) : 0;
+    const shiftKey = (value: string | null): string | null => {
+      if (!value || delta === 0) return value;
+      const d = keyToDate(value);
+      d.setDate(d.getDate() + delta);
+      return dateToKey(d);
+    };
+
+    const newProjectId = Crypto.randomUUID();
+    await db.withExclusiveTransactionAsync(async (tx) => {
+      const source = await tx.getFirstAsync<ProjectRow>(
+        'SELECT id, name, description, color, icon, pinned, archived_at FROM projects WHERE id = ? AND deleted_at IS NULL',
+        sourceProjectId,
+      );
+      if (!source) throw new Error('Source project not found.');
+
+      const timestamp = now();
+      const posRow = await tx.getFirstAsync<{ position: number }>(
+        'SELECT COALESCE(MAX(position) + 1, 0) AS position FROM projects',
+      );
+      await tx.runAsync(
+        `INSERT INTO projects (id, area_id, name, description, color, icon, position, pinned, archived_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`,
+        newProjectId,
+        GENERAL_AREA_ID,
+        cleanName,
+        source.description,
+        source.color,
+        source.icon,
+        posRow?.position ?? 0,
+        timestamp,
+        timestamp,
+      );
+
+      const columns = await tx.getAllAsync<ProjectColumnRow>(
+        'SELECT id, name, position FROM project_columns WHERE project_id = ? AND deleted_at IS NULL ORDER BY position, created_at',
+        sourceProjectId,
+      );
+      let firstColumnId: string | null = null;
+      for (const [index, column] of columns.entries()) {
+        const newColId = Crypto.randomUUID();
+        if (index === 0) firstColumnId = newColId;
+        await tx.runAsync(
+          'INSERT INTO project_columns (id, project_id, name, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+          newColId,
+          newProjectId,
+          column.name,
+          index,
+          timestamp,
+          timestamp,
+        );
+      }
+
+      const milestones = await tx.getAllAsync<MilestoneRow>(
+        'SELECT id, project_id, title, target_date, completed, created_at FROM project_milestones WHERE project_id = ? ORDER BY created_at',
+        sourceProjectId,
+      );
+      const milestoneMap = new Map<string, string>();
+      for (const ms of milestones) {
+        const newMsId = Crypto.randomUUID();
+        milestoneMap.set(ms.id, newMsId);
+        await tx.runAsync(
+          'INSERT INTO project_milestones (id, project_id, title, target_date, completed, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)',
+          newMsId,
+          newProjectId,
+          ms.title,
+          shiftKey(ms.target_date),
+          timestamp,
+          timestamp,
+        );
+      }
+
+      const tasks = await tx.getAllAsync<TaskRow>(
+        `${TASK_SELECT} WHERE project_id = ? AND deleted_at IS NULL AND status != 'ARCHIVED' ORDER BY position, created_at`,
+        sourceProjectId,
+      );
+      for (const [taskIndex, task] of tasks.entries()) {
+        const newTaskId = Crypto.randomUUID();
+        const mappedMilestone = task.milestone_id ? (milestoneMap.get(task.milestone_id) ?? null) : null;
+        await tx.runAsync(
+          `INSERT INTO tasks
+            (id, area_id, project_id, column_id, milestone_id, title, notes, due_date, priority, status, completed_on, position, estimated_minutes, focused_minutes, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', NULL, ?, ?, 0, ?, ?)`,
+          newTaskId,
+          GENERAL_AREA_ID,
+          newProjectId,
+          firstColumnId,
+          mappedMilestone,
+          task.title,
+          task.notes,
+          shiftKey(task.due_date),
+          task.priority,
+          taskIndex,
+          task.estimated_minutes,
+          timestamp,
+          timestamp,
+        );
+
+        const subtasks = await tx.getAllAsync<{ title: string; position: number }>(
+          'SELECT title, position FROM task_subtasks WHERE task_id = ? ORDER BY position, created_at',
+          task.id,
+        );
+        for (const sub of subtasks) {
+          await tx.runAsync(
+            'INSERT INTO task_subtasks (id, task_id, title, completed, position, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)',
+            Crypto.randomUUID(),
+            newTaskId,
+            sub.title,
+            sub.position,
+            timestamp,
+            timestamp,
+          );
+        }
+
+        const taskTags = await tx.getAllAsync<{ tag_id: string }>(
+          'SELECT tag_id FROM task_tags WHERE task_id = ?',
+          task.id,
+        );
+        for (const row of taskTags) {
+          await tx.runAsync(
+            'INSERT OR IGNORE INTO task_tags (task_id, tag_id) VALUES (?, ?)',
+            newTaskId,
+            row.tag_id,
+          );
+        }
+      }
+    });
+    return newProjectId;
+  },
 };
 
 // ─── Milestone helpers ────────────────────────────────────────────────────────
